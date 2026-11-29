@@ -38,4 +38,9 @@ public interface ITipoTropaDao {
      * which is what makes War of Dwarves and Orcs work, its races being chosen per game.
      */
     public void loadCatalogo(Cenario cenario, int idPartida) throws PersistenceException;
+
+    /** Turn-aware export; older implementations retain their existing catalogue behavior. */
+    default void loadCatalogo(Cenario cenario, int idPartida, int turno) throws PersistenceException {
+        loadCatalogo(cenario, idPartida);
+    }
 }
