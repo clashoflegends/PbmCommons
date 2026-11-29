@@ -47,7 +47,7 @@ public final class StartupPackageRules {
 
     public static String gate(String code) {
         int number = number(code);
-        return number < 0 ? "" : ";FSP" + number + ";";
+        return number < 0 ? "" : ";FN" + number + ";";
     }
 
     public static List<String> components(String code) {
@@ -56,7 +56,7 @@ public final class StartupPackageRules {
 
     public static boolean isCohort(Nacao nation) {
         if (nation == null || nation.getHabilidades() == null) return false;
-        return COMPONENTS.keySet().stream().anyMatch(n -> nation.hasHabilidade(";FSP" + n + ";"));
+        return COMPONENTS.keySet().stream().anyMatch(n -> nation.hasHabilidade(";FN" + n + ";"));
     }
 
     /** Known new packages fail closed; old package/EGF interpretation stays with the caller. */

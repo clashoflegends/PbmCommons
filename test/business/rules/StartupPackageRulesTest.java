@@ -15,7 +15,7 @@ class StartupPackageRulesTest {
         Habilidade pack = power(";SP112;", "PACKAGE");
         var children = new TreeMap<String,Habilidade>(); pack.setHabilidades(children);
         assertFalse(StartupPackageRules.eligible(nation, pack));
-        Habilidade gate = power(";FSP112;", "FILTER"), effect = power(";NCIT;", "NATION");
+        Habilidade gate = power(";FN112;", "FILTER"), effect = power(";NCIT;", "NATION");
         children.put(gate.getCodigo(), gate); children.put(effect.getCodigo(), effect);
         assertFalse(StartupPackageRules.eligible(nation, pack));
         nation.addHabilidade(gate);
