@@ -173,6 +173,18 @@ class OrdemFacadeSnaFilterTest {
     }
 
     @Test
+    void thematicComboRequiresCompleteMetadataAndTheNationGateWhileAllOrdersRemainsAvailable() {
+        Ordem order=pacote("9112",";SP112;",";FSP112;");
+        Habilidade pack=order.getHabilidades().get(";SP112;");
+        pack.remHabilidade(";PXX;");pack.addHabilidade(hab(";NCIT;","NATION"));
+        assertFalse(lists(facade.getOrdensDisponiveis(ordens(order),nacao(),0,false,true,cenario("GOT13")),"9112"));
+        assertTrue(lists(facade.getOrdensDisponiveis(ordens(order),nacao(";FSP112;"),0,false,true,cenario("GOT13")),"9112"));
+        pack.remHabilidade(";NCIT;");
+        assertFalse(lists(facade.getOrdensDisponiveis(ordens(order),nacao(";FSP112;"),0,false,true,cenario("GOT13")),"9112"));
+        assertTrue(lists(facade.getOrdensDisponiveis(ordens(order),nacao(),0,true,true,cenario("GOT13")),"9112"));
+    }
+
+    @Test
     void anAlreadySavedPackageIsNeverDroppedFromItsOwnSlot() {
         //a package bought before this filter existed must not vanish from the slot holding it
         final Ordem theirs = pacote("9014", ";SP030;", ";FGOT;", ";FN001;");

@@ -759,6 +759,32 @@ public final class LocalFacade implements Serializable {
         }
     }
 
+    public int getProduction(Local local,Produto product,model.Partida game) {
+        return isCidade(local) ? cidadeFacade.getProducao(local.getCidade(),product,game)
+                : getProductionBase(local,product,game.getCenario(),game.getTurno());
+    }
+
+    public int getProductionBase(Local local,Produto product,model.Partida game) {
+        return isCidade(local) ? cidadeFacade.getProductionWinterBase(local.getCidade(),product,game)
+                : getProductionBase(local,product,game.getCenario(),game.getTurno());
+    }
+
+    public int getProductionBonusWihtout(Local local,Produto product,model.Partida game) {
+        if(!isCidade(local)) return getProductionBase(local,product,game);
+        int[] production=cidadeFacade.getProducaoAndBonus(local.getCidade(),product,game);
+        return production[0]-production[1];
+    }
+
+    public int getProductionSell(Local local,Produto product,Mercado market,model.Partida game) {
+        return mercadoFacade.getSell(product,getProduction(local,product,game),market);
+    }
+
+    public int getProductionBestSell(Local local,Mercado market,model.Partida game) {
+        int best=0;
+        for(Produto product:market.getProdutos()) best=Math.max(best,getProductionSell(local,product,market,game));
+        return best;
+    }
+
     public int getProductionBase(Local hex, Produto produto, Cenario cenario, int turno) {
         return this.getProductionClimate(hex, produto) * cenarioFacade.getResourcesWinterReduction(cenario, turno) / 100;
     }

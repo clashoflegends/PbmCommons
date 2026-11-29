@@ -52,8 +52,12 @@ public class CidadeFacade implements Serializable {
             if (city.getNacao().hasHabilidade(";NST;")) {
                 base = base * (100 + city.getNacao().getHabilidadeValor(";NST;")) / 100;
             }
-            if (city.getNacao().hasHabilidade(";NTL;")) {
-                base = base * (100 + city.getNacao().getHabilidadeValor(";NTL;")) / 100;
+            if (city.getNacao().hasHabilidade(";NTL;") || city.getNacao().hasHabilidade(";NTAX;")) {
+                int oppression = Math.max(city.getNacao().hasHabilidade(";NTL;")
+                        ? city.getNacao().getHabilidadeValor(";NTL;") : 0,
+                        city.getNacao().hasHabilidade(";NTAX;")
+                        ? city.getNacao().getHabilidadeValor(";NTAX;") : 0);
+                base = base * (100 + oppression) / 100;
             }
             if (city.getNacao().hasHabilidade(";NTH;") && isHeroPresent(city)) {
                 base = base * (100 + city.getNacao().getHabilidadeValor(";NTH;")) / 100;
@@ -363,12 +367,29 @@ public class CidadeFacade implements Serializable {
         return mercadoFacade.getSell(product, qtProduct, market);
     }
 
+    public int getResourceSell(Cidade city, Produto product, Mercado market, model.Partida game) {
+        return mercadoFacade.getSell(product, getEstoque(city, product) + getProducao(city, product, game), market);
+    }
+
+    public int getResourceBestSell(Cidade city, Mercado market, model.Partida game) {
+        int best = 0;
+        for (Produto product : market.getProdutos()) {
+            best = Math.max(best, getResourceSell(city, product, market, game));
+        }
+        return best;
+    }
+
     public int getResourceBestSell(Cidade cidade, Mercado mercado, Cenario cenario, int turno) {
         return mercadoFacade.getBestSellProductionAndStorage(cidade.getLocal(), mercado, cenario, turno);
     }
 
     public int getResourceBestSell(Local local, Mercado mercado, Cenario cenario, int turno) {
         return mercadoFacade.getBestSellProductionAndStorage(local, mercado, cenario, turno);
+    }
+
+    public int getResourceBestSell(Local local,Mercado market,model.Partida game) {
+        if(local.getCidade()!=null) return getResourceBestSell(local.getCidade(),market,game);
+        return getResourceBestSell(local,market,game.getCenario(),game.getTurno());
     }
 
     public int getProducao(Cidade city, Produto product, Cenario scenario, int turn) {
@@ -384,6 +405,38 @@ public class CidadeFacade implements Serializable {
      * @return {Total produced, how much of the total was a bonus}
      */
     public int[] getProducaoAndBonus(Cidade city, Produto product, Cenario scenario, int turn) {
+        return getProducaoAndBonus(city, product, scenario, turn, false);
+    }
+
+    public int getProducao(Cidade city, Produto product, model.Partida game) {
+        return getProducaoAndBonus(city, product, game)[0];
+    }
+
+    public int[] getProducaoAndBonus(Cidade city, Produto product, model.Partida game) {
+        boolean winter = !new PartidaFacade().hasHabilidade(game, ";GW0;")
+                && cenarioFacade.isWinter(game.getCenario(), game.getTurno());
+        return getProducaoAndBonus(city, product, game.getCenario(), game.getTurno(), winter);
+    }
+
+    public int getProductionWinterBase(Cidade city,Produto product,model.Partida game) {
+        boolean winter=!new PartidaFacade().hasHabilidade(game,";GW0;")
+                && cenarioFacade.isWinter(game.getCenario(),game.getTurno());
+        return getProductionWinterBase(city,product,game.getCenario(),game.getTurno(),winter);
+    }
+
+    private int getProductionWinterBase(Cidade city,Produto product,Cenario scenario,int turn,boolean winter) {
+        int production=localFacade.getProductionBase(city.getLocal(),product,scenario,turn);
+        if(winter && product.isFood() && city.getNacao().hasHabilidade(";NWIN;")) {
+            int factor=business.rules.StartupPackageRules.winterFoodFactor(
+                    cenarioFacade.getResourcesWinterReduction(scenario,turn),city.getNacao().getHabilidadeValor(";NWIN;"),true);
+            production=localFacade.getProductionClimate(city.getLocal(),product)*factor/100;
+        }
+        return production;
+    }
+
+    /** Explicit game winter context is required for the new food restoration. */
+    public int[] getProducaoAndBonus(Cidade city, Produto product, Cenario scenario, int turn,
+            boolean winterActive) {
         final Local local = city.getLocal();
         int plagueReductionPct = 0;
         if (local.hasHabilidade(";LIP;")) {
@@ -400,7 +453,7 @@ public class CidadeFacade implements Serializable {
         final Nacao nation = city.getNacao();
         try {
             //base production adjusted for weather and winter
-            producao = localFacade.getProductionBase(city.getLocal(), product, scenario, turn);
+            producao = getProductionWinterBase(city,product,scenario,turn,winterActive);
 
             if (!product.isMoney()) {
                 //first reduce according to city size for everything except gold

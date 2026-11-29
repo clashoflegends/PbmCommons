@@ -342,6 +342,10 @@ public class ExercitoFacade implements Serializable {
      * infantaria)
      */
     public boolean hasExplorar(Exercito exercito) {
+        return hasExplorar((IExercito) exercito);
+    }
+
+    public boolean hasExplorar(IExercito exercito) {
         return isHabilidade(exercito, ";TTE;") || isHabilidade(exercito, ";TTE2;") || isHabilidade(exercito, ";TTE3;");
     }
 

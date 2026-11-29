@@ -112,7 +112,11 @@ public class AcaoFacade implements Serializable {
                 case "550":
                     return (nacaoFacade.getCidadeTamanho(nation, order.getNome()) + 1) * 2000;
                 case "494":
+                case "9501":
                     final Cidade city = nacaoFacade.getCidade(nation, order.getNome());
+                    if(nation.hasHabilidade(";NFOR;") || "9501".equals(order.getOrdem().getCodigo())) {
+                        return business.rules.FortificationPlan.calculate(city,"9501".equals(order.getOrdem().getCodigo())).gold();
+                    }
                     return nacaoFacade.getCidadeFortificacaoCusto(city);
                 case "315":
                     int productType = ConverterFactory.estoqueToInt(order.getParametrosId().get(0));

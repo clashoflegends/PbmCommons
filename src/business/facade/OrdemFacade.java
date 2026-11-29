@@ -145,6 +145,11 @@ public class OrdemFacade implements Serializable {
      * @return
      */
     private boolean isOrdemRequisitos(BaseModel actor, Ordem ordem, boolean isStartupPackages) {
+        if ("9501".equals(ordem.getCodigo())) {
+            if (!(actor instanceof Personagem)) return false;
+            Nacao nation = ((Personagem) actor).getNacao();
+            if (nation == null || !nation.hasHabilidade(";NTHR;")) return false;
+        }
         final String requisitos = ordem.getRequisito().toLowerCase();
         //criticas por tipo de chave
         if (requisitos.contains("none")) {
@@ -265,6 +270,10 @@ public class OrdemFacade implements Serializable {
         }
         final Nacao nacao = (Nacao) actor;
         for (Habilidade pacote : ordem.getHabilidades().values()) {
+            if (business.rules.StartupPackageRules.isNewPackage(pacote.getCodigo())
+                    && !business.rules.StartupPackageRules.eligible(nacao, pacote)) {
+                return false;
+            }
             if (!isPackageSafe(pacote)) {
                 continue;
             }

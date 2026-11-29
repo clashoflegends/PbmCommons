@@ -18,13 +18,19 @@ public final class ArmyUpkeepAllowance {
      * covered by the fast-troop allowance, even when only partly covered (historical rule).
      */
     public static int discount(Collection<Pelotao> platoons, int freeBloodriders, int freeFastTroops) {
+        return discountByPlatoon(platoons,freeBloodriders,freeFastTroops).values().stream()
+                .mapToInt(Integer::intValue).sum();
+    }
+
+    public static java.util.Map<Pelotao,Integer> discountByPlatoon(Collection<Pelotao> platoons,
+            int freeBloodriders,int freeFastTroops) {
+        var discounts=new java.util.IdentityHashMap<Pelotao,Integer>();
         if (freeBloodriders <= 0 && freeFastTroops <= 0) {
-            return 0;
+            return discounts;
         }
         List<Pelotao> ordered = new ArrayList<>(platoons);
         ordered.sort(Comparator.comparingInt((Pelotao p) -> p.getTipoTropa().getUpkeepMoney())
                 .thenComparing(Pelotao::getCodigo).thenComparingInt(Pelotao::getQtd));
-        int discount = 0;
         for (Pelotao platoon : ordered) {
             if (freeBloodriders <= 0 && freeFastTroops <= 0) {
                 break;
@@ -34,16 +40,16 @@ public final class ArmyUpkeepAllowance {
             }
             if (freeBloodriders > 0 && platoon.getCodigo().contains("cpblood")) {
                 int covered = Math.min(freeBloodriders, platoon.getQtd());
-                discount += covered * platoon.getTipoTropa().getUpkeepMoney();
+                discounts.merge(platoon,covered * platoon.getTipoTropa().getUpkeepMoney(),Integer::sum);
                 freeBloodriders -= covered;
                 continue;
             }
             if (freeFastTroops > 0 && platoon.getTipoTropa().isFastMovement()) {
                 int covered = Math.min(freeFastTroops, platoon.getQtd());
-                discount += covered * platoon.getTipoTropa().getUpkeepMoney();
+                discounts.merge(platoon,covered * platoon.getTipoTropa().getUpkeepMoney(),Integer::sum);
                 freeFastTroops -= covered;
             }
         }
-        return discount;
+        return discounts;
     }
 }

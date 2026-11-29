@@ -90,6 +90,20 @@ public class NacaoFacade implements Serializable {
         return ret;
     }
 
+    public int getTollIncome(Nacao nation,SortedMap<String,model.Local> map) {
+        if(!nation.hasHabilidade(";NTOL;")) return 0;
+        LocalFacade locations=new LocalFacade();
+        int total=0;
+        for(Cidade city:nation.getCidades()) {
+            if(city.getNacao()==nation && city.getTamanho()>0
+                    && business.rules.TollCrossingRules.qualifies(city.getLocal(),
+                            d -> locations.getLocalVizinho(city.getLocal(),d,map))) {
+                total+=nation.getHabilidadeValor(";NTOL;");
+            }
+        }
+        return total;
+    }
+
     public String getCoordenadasCapital(Nacao nacao) {
         try {
             return this.getLocal(nacao).getCoordenadas();
@@ -285,6 +299,12 @@ public class NacaoFacade implements Serializable {
             ret += cidadeFacade.getProducao(cidade, produto, cenario, turno);
         }
         return ret;
+    }
+
+    public int getProducao(Nacao nation, Produto product, model.Partida game) {
+        int total = 0;
+        for (Cidade city : nation.getCidades()) total += cidadeFacade.getProducao(city, product, game);
+        return total;
     }
 
     public String getRacaDisplay(Nacao nacao) {

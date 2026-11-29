@@ -205,9 +205,13 @@ public class BattleSimFacade implements Serializable {
                     / 300f;
             ret = forcaTrop * getArmyBonusModifier(exercito) / 100f;
             //A = ataque com bonus em floresta
-            if (exercito.getNacao().hasHabilidade(";AAW;") && terreno != null
-                    && terreno.isFloresta()) {
-                ret += ret * (float) exercito.getNacao().getHabilidadeValor(";AAW;") / 100f;
+            if (terreno != null && terreno.isFloresta()) {
+                int woods = exercito.getNacao().hasHabilidade(";AAW;")
+                        ? exercito.getNacao().getHabilidadeValor(";AAW;") : 0;
+                if (!pelotao.getTipoTropa().isBarcos() && exercito.getNacao().hasHabilidade(";NWA;")) {
+                    woods = Math.max(woods, exercito.getNacao().getHabilidadeValor(";NWA;"));
+                }
+                ret += ret * woods / 100f;
             }
         } catch (NullPointerException ex) {
         }
@@ -277,6 +281,13 @@ public class BattleSimFacade implements Serializable {
                 && lf.getDistanciaToCapital(army.getNacao(), army.getLocal()) <= army.getNacao().getHabilidadeValor(";PDBN;")) {
             vlConstituicao += vlConstituicao * 0.2f;
         }
+        if (!tpTropa.isBarcos() && army.getTerreno().isDeserto()
+                && army.getNacao().hasHabilidade(";NTD;") && army.getLocal() != null
+                && army.getLocal().getCidade() != null
+                && army.getLocal().getCidade().getNacao() != null
+                && nf.isAliado(army.getNacao(), army.getLocal().getCidade().getNacao())) {
+            vlConstituicao += vlConstituicao * army.getNacao().getHabilidadeValor(";NTD;") / 100f;
+        }
 
         float vlArmadura;
         if (army.isGameHasResourceManagement()) {
@@ -345,6 +356,9 @@ public class BattleSimFacade implements Serializable {
         }
         if (city.getNacao().hasHabilidade(";PAW;") && city.getLocal().getTerreno().isFloresta()) {
             ret += ret * city.getNacao().getHabilidadeValor(";PAW;") / 100;
+        }
+        if (city.getNacao().hasHabilidade(";PAD;") && city.getLocal().getTerreno().isDeserto()) {
+            ret += ret * city.getNacao().getHabilidadeValor(";PAD;") / 100;
         }
         return ret;
     }
