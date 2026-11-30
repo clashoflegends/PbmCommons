@@ -419,6 +419,9 @@ public class CidadeFacade implements Serializable {
     }
 
     public int getProductionWinterBase(Cidade city,Produto product,model.Partida game) {
+        if(city.getNacao()==null) {
+            return localFacade.getProductionBase(city.getLocal(),product,game.getCenario(),game.getTurno());
+        }
         boolean winter=!new PartidaFacade().hasHabilidade(game,";GW0;")
                 && cenarioFacade.isWinter(game.getCenario(),game.getTurno());
         return getProductionWinterBase(city,product,game.getCenario(),game.getTurno(),winter);
