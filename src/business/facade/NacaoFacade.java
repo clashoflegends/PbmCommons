@@ -379,6 +379,38 @@ public class NacaoFacade implements Serializable {
         return ret;
     }
 
+    /** Legacy encounters remain visible; their order relative to old Results is unavailable. */
+    public List<String> getMensagensResults(Nacao nacao) {
+        return getMensagensCategories(nacao, "Results", "Encontros");
+    }
+
+    public List<String> getMensagensNews(Nacao nacao) {
+        return getMensagensCategories(nacao, "Rumores");
+    }
+
+    /** Preserve combat, duel and any historical categories not part of the two nation sections. */
+    public List<String> getMensagensOther(Nacao nacao) {
+        List<String> keys = new ArrayList<>(nacao.getMensagensNacao().keySet());
+        keys.removeAll(Arrays.asList("Results", "Encontros", "Rumores"));
+        return getMensagensCategories(nacao, keys.toArray(new String[0]));
+    }
+
+    private List<String> getMensagensCategories(Nacao nacao, String... keys) {
+        List<String> messages = new ArrayList<>();
+        for (String key : keys) {
+            List<String> category = nacao.getMensagensNacao().get(key);
+            if (category == null) {
+                continue;
+            }
+            for (String message : category) {
+                if (message != null && !message.isBlank()) {
+                    messages.add(message);
+                }
+            }
+        }
+        return messages;
+    }
+
     public Iterable<String> getMensagensCombatesDuelos(Nacao nacao) {
         String[] keys = {"Duelos", "Combates"};
         List<String> ret = new ArrayList<>();
