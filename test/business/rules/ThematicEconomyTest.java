@@ -79,6 +79,26 @@ class ThematicEconomyTest {
         power(game,";GW0;",1);assertEquals(24,facade.getProducao(city,food,game));
         game.setTurno(20);assertEquals(60,facade.getProducao(city,food,game));
     }
+    @Test void winterProductionForUnknownCityOwnerKeepsTheOrdinaryBase() {
+        Cidade city=city(null,0);
+        Local local=new Local() { @Override public int getProducaoClima(Produto p) { return 100; } };
+        local.setCodigo("1010");local.setCidade(city);city.setLocal(local);
+        Produto food=new Produto();food.setCodigo("cm");Produto wood=new Produto();wood.setCodigo("le");
+        Cenario scenario=new Cenario();power(scenario,";SWC;",30);
+        Partida game=new Partida();game.setCenario(scenario);game.setTurno(40);
+        var cities=new business.facade.CidadeFacade();
+        var locations=new business.facade.LocalFacade();
+        assertEquals(40,cities.getProductionWinterBase(city,food,game));
+        assertEquals(40,locations.getProductionBase(local,food,game));
+        assertEquals(40,locations.getProductionBase(local,wood,game));
+        assertArrayEquals(new int[]{0,0},cities.getProducaoAndBonus(city,food,game));
+        Nacao known=new Nacao();city.setNacao(known);
+        assertEquals(40,locations.getProductionBase(local,food,game));
+        power(known,";NWIN;",50);
+        assertEquals(70,locations.getProductionBase(local,food,game));
+        city.setNacao(null);game.setTurno(20);
+        assertEquals(100,locations.getProductionBase(local,food,game));
+    }
     @Test void oppressionUsesTheLargerPercentOnceAndLeavesOrdinaryTaxesAlone() {
         Nacao n=new Nacao();n.setImpostos(50);Cidade city=city(n,0);
         var facade=new business.facade.CidadeFacade();int base=facade.getArrecadacaoImpostos(city);
