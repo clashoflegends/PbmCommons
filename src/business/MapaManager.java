@@ -175,25 +175,12 @@ public class MapaManager implements Serializable {
         return new Point(ret[1] * 60 + 30, ret[0] * 45 + 60);
     }
 
-    private void printHex(Graphics2D big, Local local, Jogador observer, Collection<Local> cityProximityList) {
+    private void printHex(Graphics2D big, Local local, Jogador observer) {
         //calcula coordenadas e posicao no grafico.
         final Point point = ConverterFactory.localToPoint(local);
         final int x = (int) point.getX(), y = (int) point.getY();
         //terreno basico
         big.drawImage(imageFactory.getTerrainImages(localFacade.getTerrenoCodigo(local)), x, y, form);
-        //print city proximity limits
-        if (SettingsManager.getInstance().isConfig("showCityCap", "1", "0") && cityProximityList.contains(local)) {
-            //print fog for near cities
-            big.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, .6f));
-            Image coloredFog = ColorFactory.setWatermarkColor(
-                    this.desenhoDetalhes[dtFogofwar],
-                    64, 0, 0,
-                    form);
-
-            big.drawImage(coloredFog, x, y, form);
-            big.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 1.0f));
-
-        }
         //Camping restrictions for battle royal
         if (SettingsManager.getInstance().isConfig("showCampRestriction", "1", "0") && localFacade.isCampingAllowed(observer, local)) {
             //print fog for near cities
@@ -670,11 +657,9 @@ public class MapaManager implements Serializable {
         big.clearRect(0, 0, farPoint.x, farPoint.y);
         big.setColor(Color.BLACK);
         big.setFont(FONT_COORDINATE_DEFAULT);
-        //set flags for proximity
-        Collection<Local> cityProximityList = setCityProximity(listaLocal);
         //print each hex
         for (Local local : listaLocal) {
-            printHex(big, local, observer, cityProximityList);
+            printHex(big, local, observer);
         }
         //print paths and moves
         drawMapaMovPath(big, listaPers, observer);
@@ -980,53 +965,4 @@ public class MapaManager implements Serializable {
         return ret;
     }
 
-    private Collection<Local> setCityProximity(Collection<Local> listaLocal) {
-        SortedMap<String, Local> locaisCityReturn = new TreeMap();
-        //for quicker search
-        SortedMap<String, Local> localListCache = new TreeMap();
-        // assemble a big city list for a smaller for loop. Cache.
-        List<Local> citiesList = new ArrayList<>();
-        for (Local local : listaLocal) {
-            //load cache
-            localListCache.put(local.getCodigo(), local);
-            //list cities that need verification.
-            if (localFacade.isBigCity(local)) {
-                citiesList.add(local);
-                locaisCityReturn.put(local.getCodigo(), local);
-            }
-            if (localFacade.isAgua(local)) {
-                locaisCityReturn.put(local.getCodigo(), local);
-            }
-        }
-        //now check restrictied hexes for each city
-        for (Local cityLocal : citiesList) {
-            Cidade city = cityLocal.getCidade();
-            int alcanceMax = city.getTamanho() - 1;
-            SortedMap<String, Local> locaisCityCap = new TreeMap();
-            //add self
-            locaisCityCap.put(cityLocal.getCodigo(), cityLocal);
-            //para cada hex de distancia
-            for (int raio = 1; raio < alcanceMax; raio++) {
-                //para cada local, verifica os vizinhos
-                Local[] listaRaio = locaisCityCap.values().toArray(new Local[0]);
-                for (Local locBase : listaRaio) {
-                    //para cada direcao
-                    for (int ii = 1; ii < 7; ii++) {
-                        try {
-                            String codigoVizinho = ConverterFactory.getCodigoVizinho(locBase, ii);
-                            Local vizinho = localListCache.get(codigoVizinho);
-                            locaisCityCap.put(vizinho.getCodigo(), vizinho);
-                            locaisCityReturn.put(vizinho.getCodigo(), vizinho);
-                        } catch (NullPointerException e) {
-                            //off map!
-                            //nao estava no cache e nao carregou
-                        }
-                    }
-                    //remove o ja verificado
-                    locaisCityCap.remove(locBase.getCodigo());
-                }
-            }
-        }
-        return locaisCityReturn.values();
-    }
 }
