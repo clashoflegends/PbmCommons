@@ -11,12 +11,15 @@ package persistence.reports;
 import java.awt.image.BufferedImage;
 import java.awt.image.RenderedImage;
 import java.io.File;
+import java.io.ByteArrayOutputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.io.Serializable;
 import java.text.DecimalFormat;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import javax.imageio.ImageIO;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -38,12 +41,18 @@ public class SysReport implements Serializable {
     private boolean convertNewLine = false;
     private boolean nowrap = true;
     private int border = 0;
+    private boolean darkHtml = false;
     private final String tableHeader = "<table cellspacing=%d cellpadding=%d border=%d align=center width=100%%>";
 
     /**
      * Creates a new instance of SysReport
      */
     public SysReport() {
+    }
+
+    /** Opt in for standalone dark HTML; PDF rendering is unaffected. */
+    public void setDarkHtml(boolean darkHtml) {
+        this.darkHtml = darkHtml;
     }
 
     public void consoleDesvia(String nmFolder, String nmFile, int turno, boolean temPdf) {
@@ -55,12 +64,12 @@ public class SysReport implements Serializable {
             if ((new File(nmFileHtml)).exists()) {
                 boolean success = (new File(nmFileHtml)).delete();
             }
-            System.setOut(new PrintStream(new FileOutputStream(nmFileHtml, true)));
+            System.setOut(new PrintStream(new FileOutputStream(nmFileHtml, true), false, StandardCharsets.UTF_8));
         } catch (FileNotFoundException ex) {
             log.error("Problemas gerando arquivo HTML.");
             throw new UnsupportedOperationException("Problemas gerando arquivo HTML.");
         }
-        this.impHtml("<html><head>"
+        this.impHtml(darkHtml ? DarkReportHtml.HEADER : "<html><head>"
                 + "<meta http-equiv=\"content-type\" content=\"text/html; charset=UTF-8\"/>"
                 + "</head><body><pre>");
         //prepara PDF
@@ -84,7 +93,12 @@ public class SysReport implements Serializable {
 
     public void consoleDesviaClose() {
         if (this.isFileOpen()) {
-            this.impHtml("</pre></body></html>");
+            if (darkHtml) {
+                // Raw markup: character-table newline conversion must not alter JavaScript.
+                System.out.println(DarkReportHtml.FOOTER);
+            } else {
+                this.impHtml("</pre></body></html>");
+            }
             if (this.isAtivo()) {
                 this.getPdf().fechaPdf();
             }
@@ -167,7 +181,7 @@ public class SysReport implements Serializable {
 
     public void write(String linha) {
         if (!linha.equals("")) {
-            this.impHtml(linha);
+            this.impHtml(darkHtml ? "<div class='report-text'>" + linha + "</div>" : linha);
             if (this.isAtivo()) {
                 this.getPdf().imp(linha);
             }
@@ -176,7 +190,8 @@ public class SysReport implements Serializable {
 
     public void writeBold(String linha) {
         if (!linha.equals("")) {
-            this.impHtml(String.format("<b>%s</b>", linha));
+            String html = String.format("<b>%s</b>", linha);
+            this.impHtml(darkHtml ? "<div class='report-text'>" + html + "</div>" : html);
             if (this.isAtivo()) {
                 this.getPdf().imp(linha, true);
             }
@@ -199,14 +214,19 @@ public class SysReport implements Serializable {
     }
 
     public void writeTitle(String linha) {
-        this.impHtml("<h2><div align=Center>" + linha + "</div></h2>");
+        this.impHtml(darkHtml ? "<h2>" + linha + "</h2>"
+                : "<h2><div align=Center>" + linha + "</div></h2>");
         if (this.isAtivo()) {
             this.getPdf().impTitulo(linha);
         }
     }
 
     public void newLine() {
-        SysApoio.imp();
+        if (darkHtml) {
+            this.impHtml("<br>");
+        } else {
+            SysApoio.imp();
+        }
         if (this.isAtivo()) {
             this.getPdf().imp();
         }
@@ -259,7 +279,22 @@ public class SysReport implements Serializable {
     public void writeCelulaPortrait(String texto, BufferedImage imagem, String filename) {
 //        this.salvaImagem(imagem, filename);
         this.impHtml("<td nowrap valign=top>");
-        this.impHtml("<img src='" + PathFactory.getPortraitDirName() + filename + "'>");
+        if (darkHtml) {
+            // The caller already loaded/scaled this portrait. No local or remote dependency.
+            if (imagem != null) {
+                try {
+                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                    if (ImageIO.write(imagem, "png", bytes)) {
+                        this.impHtml("<img alt='' src='data:image/png;base64,"
+                                + Base64.getEncoder().encodeToString(bytes.toByteArray()) + "'>");
+                    }
+                } catch (IOException ex) {
+                    log.warn("Unable to embed report portrait; character text retained.");
+                }
+            }
+        } else {
+            this.impHtml("<img src='" + PathFactory.getPortraitDirName() + filename + "'>");
+        }
         this.impHtml("<div align=left>" + texto + "</div>");
         if (this.isAtivo()) {
             this.getPdf().escreveCelula(texto, PathFactory.getPortraitDirName() + filename);
