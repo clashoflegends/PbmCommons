@@ -42,6 +42,7 @@ public class SysReport implements Serializable {
     private boolean nowrap = true;
     private int border = 0;
     private boolean darkHtml = false;
+    private boolean darkPdf = false;
     private final String tableHeader = "<table cellspacing=%d cellpadding=%d border=%d align=center width=100%%>";
 
     /**
@@ -53,6 +54,11 @@ public class SysReport implements Serializable {
     /** Opt in for standalone dark HTML; PDF rendering is unaffected. */
     public void setDarkHtml(boolean darkHtml) {
         this.darkHtml = darkHtml;
+    }
+
+    /** Must be selected before opening the report. Defaults to the legacy white PDF. */
+    public void setDarkPdf(boolean darkPdf) {
+        this.darkPdf = darkPdf;
     }
 
     public void consoleDesvia(String nmFolder, String nmFile, int turno, boolean temPdf) {
@@ -75,7 +81,7 @@ public class SysReport implements Serializable {
         //prepara PDF
         if (temPdf) {
             String nmFilePdf = nmBaseFile + ".pdf";
-            this.setPdf(new SysPdf(nmFilePdf));
+            this.setPdf(new SysPdf(nmFilePdf, darkPdf));
         }
         this.setFileOpen(true);
     }

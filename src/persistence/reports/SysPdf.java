@@ -21,6 +21,8 @@ import com.lowagie.text.Paragraph;
 import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPTable;
 import com.lowagie.text.pdf.PdfWriter;
+import com.lowagie.text.pdf.PdfContentByte;
+import com.lowagie.text.pdf.PdfPageEventHelper;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -43,11 +45,20 @@ public final class SysPdf implements Serializable {
     private PdfPTable subTabelaAtiva;
     private boolean ativo = false;
     private int border = 0;
+    private final boolean darkMode;
+    private static final Color DARK_BACKGROUND = new Color(0x17, 0x1b, 0x21);
+    private static final Color DARK_TEXT = new Color(0xe3, 0xe8, 0xef);
+    private static final Color DARK_BORDER = new Color(0x59, 0x67, 0x78);
 
     /**
      * Creates a new instance of SysPdf
      */
     public SysPdf(String filenameImg) {
+        this(filenameImg, false);
+    }
+
+    public SysPdf(String filenameImg, boolean darkMode) {
+        this.darkMode = darkMode;
         this.setAtivo(this.criaPdf(filenameImg));
 
     }
@@ -63,6 +74,19 @@ public final class SysPdf implements Serializable {
             // we create a writer that listens to the document
             // and directs a PDF-stream to a file
             PdfWriter writer = PdfWriter.getInstance(getDocument(), new FileOutputStream(filename));
+            if (darkMode) {
+                writer.setPageEvent(new PdfPageEventHelper() {
+                    @Override public void onEndPage(PdfWriter pageWriter, Document page) {
+                        PdfContentByte canvas = pageWriter.getDirectContentUnder();
+                        canvas.saveState();
+                        canvas.setColorFill(DARK_BACKGROUND);
+                        com.lowagie.text.Rectangle size = page.getPageSize();
+                        canvas.rectangle(size.getLeft(), size.getBottom(), size.getWidth(), size.getHeight());
+                        canvas.fill();
+                        canvas.restoreState();
+                    }
+                });
+            }
             //formatando exibicao
             writer.setViewerPreferences(PdfWriter.PageLayoutOneColumn);
             writer.setStrictImageSequence(true);
@@ -85,11 +109,20 @@ public final class SysPdf implements Serializable {
         return (ret);
     }
 
+    private Font themedFont(Font font) {
+        if (darkMode) font.setColor(DARK_TEXT);
+        return font;
+    }
+
+    private void themeBorder(PdfPCell cell) {
+        if (darkMode) cell.setBorderColor(DARK_BORDER);
+    }
+
     private void escreveParagrafoPdf(String texto) {
         try {
             // step 4: we add a paragraph to the document
             Paragraph p1 = new Paragraph(new Chunk(
-                    texto, FontFactory.getFont(FontFactory.HELVETICA, 12)));
+                    texto, themedFont(FontFactory.getFont(FontFactory.HELVETICA, 12))));
             this.getDocument().add(p1);
 //            document.add(new Paragraph(texto));
 
@@ -134,9 +167,9 @@ public final class SysPdf implements Serializable {
         try {
             Font font;
             if (bold) {
-                font = FontFactory.getFont(FontFactory.TIMES, 12, Font.BOLD);
+                font = themedFont(FontFactory.getFont(FontFactory.TIMES, 12, Font.BOLD));
             } else {
-                font = FontFactory.getFont(FontFactory.TIMES, 12);
+                font = themedFont(FontFactory.getFont(FontFactory.TIMES, 12));
             }
             Paragraph p1 = new Paragraph(new Chunk(
                     texto, font));
@@ -165,7 +198,7 @@ public final class SysPdf implements Serializable {
     public Paragraph sImpTitulo(String texto) {
         texto = SysApoio.toLinereakSpaceFromLinebreakTab(texto);
         Paragraph p1 = new Paragraph(new Chunk(
-                texto + "\n", FontFactory.getFont(FontFactory.HELVETICA, 12, Font.BOLD)));
+                texto + "\n", themedFont(FontFactory.getFont(FontFactory.HELVETICA, 12, Font.BOLD))));
         //p.add(new Chunk("abcdefghijklmnopqrstuvwxyz", new Font(Font.ZAPFDINGBATS, 12, Font.BOLD)));
         p1.setAlignment(Element.ALIGN_CENTER);
         return (p1);
@@ -174,7 +207,7 @@ public final class SysPdf implements Serializable {
     public void imp() {
         try {
             Paragraph p1 = new Paragraph(new Chunk(
-                    "", FontFactory.getFont(FontFactory.TIMES, 12)));
+                    "", themedFont(FontFactory.getFont(FontFactory.TIMES, 12))));
             this.getDocument().add(p1);
         } catch (DocumentException de) {
             SysApoio.imp(de.getMessage());
@@ -215,7 +248,7 @@ public final class SysPdf implements Serializable {
         prepCelula(cell);
         png.setWidthPercentage(66);
         cell.addElement(png);
-        Paragraph para = new Paragraph(texto, FontFactory.getFont(FontFactory.TIMES, 12));
+        Paragraph para = new Paragraph(texto, themedFont(FontFactory.getFont(FontFactory.TIMES, 12)));
         cell.addElement(para);
         this.getTabelaAtiva().addCell(cell);
     }
@@ -227,6 +260,7 @@ public final class SysPdf implements Serializable {
         tabela.getDefaultCell().setHorizontalAlignment(Element.ALIGN_LEFT);
         tabela.getDefaultCell().setVerticalAlignment(Element.ALIGN_TOP);
         tabela.getDefaultCell().setBorder(getBorder());
+        themeBorder(tabela.getDefaultCell());
         tabela.getDefaultCell().setUseBorderPadding(false);
 
         Image png = null;
@@ -242,11 +276,12 @@ public final class SysPdf implements Serializable {
             return;
         } else {
             PdfPCell cell = new PdfPCell();
+            themeBorder(cell);
             cell.addElement(png);
             png.setWidthPercentage(66);
             tabela.addCell(cell);
         }
-        Paragraph para = new Paragraph(texto, FontFactory.getFont(FontFactory.TIMES, 12));
+        Paragraph para = new Paragraph(texto, themedFont(FontFactory.getFont(FontFactory.TIMES, 12)));
         tabela.addCell(para);
         this.getTabelaAtiva().addCell(tabela);
     }
@@ -255,7 +290,7 @@ public final class SysPdf implements Serializable {
 //        PdfPCell cell =
 //                new PdfPCell(new Paragraph(texto, FontFactory.getFont(FontFactory.TIMES, 12)));
         texto = SysApoio.toLinereakSpaceFromLinebreakTab(texto);
-        this.getTabelaAtiva().addCell(new Paragraph(texto, FontFactory.getFont(FontFactory.TIMES, 12)));
+        this.getTabelaAtiva().addCell(new Paragraph(texto, themedFont(FontFactory.getFont(FontFactory.TIMES, 12))));
     }
 
     public void fechaTabela() {
@@ -305,6 +340,7 @@ public final class SysPdf implements Serializable {
             }
             PdfPCell cell;
             cell = new PdfPCell(photo);
+            themeBorder(cell);
             cell.setRowspan(99);
             getTabelaAtiva().addCell(cell);
         } catch (BadElementException ex) {
@@ -353,6 +389,7 @@ public final class SysPdf implements Serializable {
         celula.setVerticalAlignment(Element.ALIGN_BASELINE);
         //celula.setGrayFill(0.8f);
         celula.setBorderColor(new Color(255, 0, 0));
+        themeBorder(celula);
         //celula.setBackgroundColor(new Color(255, 0, 0));
         celula.setBorder(getBorder());
         //celula.setNoWrap(true);
@@ -374,6 +411,7 @@ public final class SysPdf implements Serializable {
         this.getSubTabelaAtiva().setSpacingBefore(0F);
         this.getSubTabelaAtiva().setSpacingAfter(0F);
         this.getSubTabelaAtiva().getDefaultCell().setBorder(getBorder());
+        themeBorder(this.getSubTabelaAtiva().getDefaultCell());
         this.getSubTabelaAtiva().setWidthPercentage(100F);
     }
 
@@ -383,6 +421,7 @@ public final class SysPdf implements Serializable {
         this.getSubTabelaAtiva().setSpacingBefore(0F);
         this.getSubTabelaAtiva().setSpacingAfter(0F);
         this.getSubTabelaAtiva().getDefaultCell().setBorder(getBorder());
+        themeBorder(this.getSubTabelaAtiva().getDefaultCell());
         this.getSubTabelaAtiva().setWidthPercentage(100F);
     }
 
@@ -393,12 +432,12 @@ public final class SysPdf implements Serializable {
 
     public void escreveSubCelula(String texto) {
         texto = SysApoio.toLinereakSpaceFromLinebreakTab(texto);
-        this.getSubTabelaAtiva().addCell(new Paragraph(texto, FontFactory.getFont(FontFactory.TIMES, 12)));
+        this.getSubTabelaAtiva().addCell(new Paragraph(texto, themedFont(FontFactory.getFont(FontFactory.TIMES, 12))));
     }
 
     public void escreveSubCelulaBold(String texto) {
         texto = SysApoio.toLinereakSpaceFromLinebreakTab(texto);
-        this.getSubTabelaAtiva().addCell(new Paragraph(texto, FontFactory.getFont(FontFactory.TIMES, 12, Font.BOLD)));
+        this.getSubTabelaAtiva().addCell(new Paragraph(texto, themedFont(FontFactory.getFont(FontFactory.TIMES, 12, Font.BOLD))));
     }
 
     public boolean isAtivo() {
@@ -411,13 +450,14 @@ public final class SysPdf implements Serializable {
 
     void escreveCelulaBold(String texto) {
         texto = SysApoio.toLinereakSpaceFromLinebreakTab(texto);
-        this.getTabelaAtiva().addCell(new Paragraph(texto, FontFactory.getFont(FontFactory.TIMES, 12, Font.BOLD)));
+        this.getTabelaAtiva().addCell(new Paragraph(texto, themedFont(FontFactory.getFont(FontFactory.TIMES, 12, Font.BOLD))));
     }
 
     void escreveCelulaTitulo(String texto) {
         texto = SysApoio.toLinereakSpaceFromLinebreakTab(texto);
         PdfPCell cell;
-        cell = new PdfPCell(new Paragraph(texto, FontFactory.getFont(FontFactory.TIMES, 12, Font.BOLD)));
+        cell = new PdfPCell(new Paragraph(texto, themedFont(FontFactory.getFont(FontFactory.TIMES, 12, Font.BOLD))));
+        themeBorder(cell);
         cell.setColspan(getTabelaAtiva().getNumberOfColumns());
         cell.setBorder(getBorder());
         getTabelaAtiva().addCell(cell);

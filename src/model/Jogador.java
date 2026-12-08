@@ -117,4 +117,9 @@ public class Jogador extends BaseModel {
     public boolean isNpc() {
         return hasHabilidade(";JAI;");
     }
+
+    /** PDF appearance is independent of the client theme and compact-report preference. */
+    public boolean isDarkPdf() {
+        return hasHabilidade(";JPD;");
+    }
 }
