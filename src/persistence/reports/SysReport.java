@@ -204,6 +204,16 @@ public class SysReport implements Serializable {
         }
     }
 
+    /** Literal hand-written text: escape HTML markup while preserving the original PDF text. */
+    public void writePlainText(String text) {
+        if (text != null && !text.isEmpty()) {
+            String escaped = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                    .replace("\r\n", "\n").replace("\r", "\n").replace("\n", "<br>");
+            this.impHtml(darkHtml ? "<div class='report-text'>" + escaped + "</div>" : escaped);
+            if (this.isAtivo()) this.getPdf().imp(text);
+        }
+    }
+
     public void writeBoldFirstLine(String linha) {
         if (!linha.equals("")) {
             String[] linhas = linha.split("\n", 2);

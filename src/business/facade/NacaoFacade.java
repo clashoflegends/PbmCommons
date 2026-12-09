@@ -391,7 +391,7 @@ public class NacaoFacade implements Serializable {
     /** Preserve combat, duel and any historical categories not part of the two nation sections. */
     public List<String> getMensagensOther(Nacao nacao) {
         List<String> keys = new ArrayList<>(nacao.getMensagensNacao().keySet());
-        keys.removeAll(Arrays.asList("Results", "Encontros", "Rumores"));
+        keys.removeAll(Arrays.asList("Results", "Encontros", "Rumores", GmNotice.CATEGORY));
         return getMensagensCategories(nacao, keys.toArray(new String[0]));
     }
 
