@@ -97,6 +97,9 @@ public class AcaoFacade implements Serializable {
 
     public int getCusto(PersonagemOrdem order, Nacao nation, Cenario cenario, Mercado market) {
         try {
+            if (isImproveCitySize(order)) {
+                return improvementCost(order, nation, cenario);
+            }
             switch (order.getOrdem().getCodigo()) {
                 case "411":
                     //find qt tropas
@@ -109,12 +112,21 @@ public class AcaoFacade implements Serializable {
                     TipoTropa troop = cenario.getTipoTropas().get(order.getParametrosId().get(1));
                     int vlCost = troop.getRecruitCostMoney();
                     //assume will recruit maximum allowed numbers
-                    return qtTroops * vlCost;
-                case "550":
-                    return (nacaoFacade.getCidadeTamanho(nation, order.getNome()) + 1) * 2000;
+                    return orderFee(order.getOrdem(), nation) + qtTroops * vlCost;
+                case "531":
+                    Cidade port = orderCity(order, nation);
+                    if (port == null) return 0;
+                    return switch (port.getDocas()) {
+                        case 0 -> port.getTamanho() >= 3 ? 2500 : 0;
+                        case 1 -> port.getTamanho() >= 4 ? 4000 : 0;
+                        default -> 0;
+                    };
+                case "485", "486", "487", "488", "489":
                 case "494":
-                    final Cidade city = nacaoFacade.getCidade(nation, order.getNome());
-                    final boolean labour = FortificationPlan.usesForcedLabour(nation, city);
+                    final Cidade city = orderCity(order, nation);
+                    if (city == null || city.getFortificacao() >= 5) return 0;
+                    final boolean labour = "494".equals(order.getOrdem().getCodigo())
+                            && FortificationPlan.usesForcedLabour(nation, city);
                     if (labour || nation.hasHabilidade(";NFOR;")) {
                         return FortificationPlan.calculate(city, labour).gold();
                     }
@@ -124,12 +136,70 @@ public class AcaoFacade implements Serializable {
                     int qtGold = market.getProdutoVlCompra(ConverterFactory.intToProduto(productType, market.getProdutos()));
                     int qtProduct = SysApoio.parseInt(order.getParametrosId().get(1));
                     return qtProduct * qtGold;
-                default:
+                case "530", "535", "946":
+                    // Fixed construction prices and transfers do not debit a discounted order fee.
                     return order.getOrdem().getCusto();
+                default:
+                    return orderFee(order.getOrdem(), nation);
             }
         } catch (NullPointerException ex) {
             return 0;
         }
+    }
+
+    private Cidade orderCity(PersonagemOrdem order, Nacao nation) {
+        String name = order.getNome();
+        // A character and a city can share a name. Resolve character orders at the actor's hex.
+        if (!"F".equals(order.getOrdem().getTipoPersonagem())) {
+            for (Personagem pc : nation.getPersonagens()) {
+                if (name.equals(pc.getNome())) {
+                    return pc.getLocal() == null ? null : pc.getLocal().getCidade();
+                }
+            }
+        }
+        return nacaoFacade.getCidade(nation, name);
+    }
+
+    private int improvementCost(PersonagemOrdem order, Nacao nation, Cenario scenario) {
+        Cidade city = orderCity(order, nation);
+        if (city == null || city.getTamanho() >= 5) return 0;
+        Nacao owner = city.getNacao();
+        int divisor = owner.hasHabilidade(";PPB;") ? owner.getHabilidadeValor(";PPB;")
+                : owner.getHabilidadeNacaoValor("0045");
+        int unitCost = 2000 / Math.max(1, divisor);
+        boolean wdo = scenario != null && scenario.getCodigo() != null && scenario.isWdo();
+        return (city.getTamanho() + (wdo ? 0 : 1)) * unitCost;
+    }
+
+    // Only these orders use the character-naming fee, including the successor and garrison variants.
+    private static final Set<String> NAMING_ORDERS = Set.of("724", "725", "728", "729", "731", "732",
+            "734", "735", "737", "738", "741", "743", "747");
+
+    private static int orderFee(Ordem order, Nacao nation) {
+        int fee = order.getCusto();
+        if (nation == null || fee == 0) return fee;
+        // Match the configured order type exactly, even for a character with multiple skills.
+        String type = order.getTipoPersonagem();
+        String power = switch (type == null ? "" : type) {
+            case "E" -> ";PED;";
+            case "A" -> ";PER;";
+            case "C" -> ";PEC;";
+            case "M" -> ";PEW;";
+            case "F" -> ";PET;";
+            default -> null;
+        };
+        if (power != null && nation.hasHabilidade(power)) {
+            fee = fee * (100 - nation.getHabilidadeValor(power)) / 100;
+        } else if ("E".equals(type) && nation.hasHabilidadeNacao("0041")) {
+            fee = (int) (fee * 0.8f);
+        }
+        if (NAMING_ORDERS.contains(order.getCodigo())) {
+            // Apply fertility after the class discount, truncating at each step.
+            int discount = nation.hasHabilidade(";PPU;") ? nation.getHabilidadeValor(";PPU;")
+                    : nation.getHabilidadeNacaoValor("0049");
+            fee = fee * (100 - discount) / 100;
+        }
+        return fee;
     }
 
     public Collection<Habilidade> getHabilidades(Ordem ordem) {
