@@ -1,8 +1,11 @@
 package business.rules;
 
+import business.facade.AcaoFacade;
 import java.util.List;
 import model.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ThematicEconomyTest {
@@ -30,6 +33,59 @@ class ThematicEconomyTest {
         c.setFortificacao(4);
         assertEquals(new FortificationPlan(1,12000,12000,0),FortificationPlan.calculate(c,false));
         c.setFortificacao(5);assertEquals(0,FortificationPlan.calculate(c,false).steps());
+    }
+    @Test void forcedLabourRequiresAnOwnedForeignCultureCityAndEnoughLoyalty() {
+        Nacao n = new Nacao();
+        n.setRaca(new Raca());
+        Cidade c = city(n, 1);
+        c.setRaca(new Raca()); c.setLealdade(30);
+        assertFalse(FortificationPlan.usesForcedLabour(n, c));
+        power(n, ";NTHR;", 50);
+        assertTrue(FortificationPlan.usesForcedLabour(n, c));
+        c.setLealdade(29);
+        assertFalse(FortificationPlan.usesForcedLabour(n, c));
+        c.setLealdade(30); c.setRaca(n.getRaca());
+        assertFalse(FortificationPlan.usesForcedLabour(n, c));
+        c.setRaca(new Raca()); c.setNacao(new Nacao());
+        assertFalse(FortificationPlan.usesForcedLabour(n, c));
+        c.setNacao(n); c.setFortificacao(5);
+        assertFalse(FortificationPlan.usesForcedLabour(n, c));
+    }
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+        "Normal Fortify,          false, true,  30, false, 1, 3000",
+        "Eligible at 30 loyalty,  true,  true,  30, false, 1, 1500",
+        "Below minimum loyalty,   true,  true,  29, false, 1, 3000",
+        "Home culture,            true,  false, 30, false, 1, 3000",
+        "Labour with Builders,    true,  true,  30, true,  1,  750",
+        "Two levels,              false, true,  30, false, 2, 8000",
+        "Two levels with labour,  true,  true,  30, false, 2, 4000"
+    })
+    void fortifyCityForecastUsesTheCommandersCity(String scenario, boolean thralls,
+            boolean foreignCulture, int loyalty, boolean builders, int levels, int expectedGold) {
+        Nacao nation = new Nacao();
+        nation.setRaca(new Raca());
+        if (thralls) power(nation, ";NTHR;", 50);
+        if (builders) power(nation, ";NFG;", 50);
+        if (levels > 1) power(nation, ";NFOR;", levels);
+        Cidade city = city(nation, 1);
+        city.setNome("City");
+        city.setRaca(foreignCulture ? new Raca() : nation.getRaca());
+        city.setLealdade(loyalty);
+        Personagem commander = new Personagem();
+        commander.setCodigo("pc1");
+        commander.setNome("Commander");
+        commander.setNacao(nation);
+        commander.setLocal(city.getLocal());
+        Ordem fortify = new Ordem();
+        fortify.setCodigo("494");
+        PersonagemOrdem action = new PersonagemOrdem();
+        action.setOrdem(fortify);
+        action.setNome(commander.getNome());
+
+        assertEquals(expectedGold, new AcaoFacade().getCusto(action, nation, null, null), scenario);
+        assertEquals(loyalty, city.getLealdade());
+        assertEquals(1, city.getFortificacao());
     }
     @Test void labourDiscountsActualCombinedCostOnceAndKeepsOrdinaryActionFreeOfLoyaltyCost() {
         Nacao n=new Nacao();power(n,";NFOR;",2);power(n,";NFG;",50);power(n,";PFW;",2);power(n,";NTHR;",50);

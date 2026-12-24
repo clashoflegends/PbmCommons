@@ -7,6 +7,17 @@ import model.Nacao;
 public record FortificationPlan(int steps, int gold, int wood, int loyalty) {
     private static final int[] COSTS = {1000, 3000, 5000, 8000, 12000};
 
+    /** Use the current city state, including changes from earlier actions this turn. */
+    public static boolean usesForcedLabour(Nacao nation, Cidade city) {
+        return nation != null && nation.hasHabilidade(";NTHR;")
+                && city != null && city.getNacao() == nation
+                && city.getRaca() != null && nation.getRaca() != null
+                && city.getRaca() != nation.getRaca()
+                && city.getFortificacao() < COSTS.length
+                && city.getLealdade() >= StartupPackageRules.MIN_REMAINING_LOYALTY
+                        + StartupPackageRules.LOYALTY_COST;
+    }
+
     public static FortificationPlan calculate(Cidade city, boolean forcedLabour) {
         Nacao nation = city.getNacao();
         int requested = nation.hasHabilidade(";NFOR;") ? nation.getHabilidadeValor(";NFOR;") : 1;
