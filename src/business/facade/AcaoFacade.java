@@ -7,6 +7,7 @@ package business.facade;
 import baseLib.BaseModel;
 import business.converter.ConverterFactory;
 import business.rules.FortificationPlan;
+import business.services.RecruitmentRules;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -23,6 +24,7 @@ import model.Local;
 import model.Mercado;
 import model.Nacao;
 import model.Ordem;
+import model.Partida;
 import model.Personagem;
 import model.PersonagemOrdem;
 import model.TipoTropa;
@@ -96,23 +98,22 @@ public class AcaoFacade implements Serializable {
     }
 
     public int getCusto(PersonagemOrdem order, Nacao nation, Cenario cenario, Mercado market) {
+        return forecastCost(order, nation, cenario, market, null, null);
+    }
+
+    /** A single forecast pass can reserve one new army per commander without changing game state. */
+    public int forecastCost(PersonagemOrdem order, Nacao nation, Cenario cenario, Mercado market,
+            Partida game, Set<Personagem> newArmies) {
         try {
             if (isImproveCitySize(order)) {
                 return improvementCost(order, nation, cenario);
             }
             switch (order.getOrdem().getCodigo()) {
                 case "411":
-                    //find qt tropas
-                    int qtTroops = SysApoio.parseInt(order.getParametrosId().get(0));
-                    if (qtTroops == 0) {
-                        //find actor
-                        qtTroops = nacaoFacade.getCidadeRecruitingLimit(nation, order.getNome(), cenario);
-                    }
-                    //find cost of troops
-                    TipoTropa troop = cenario.getTipoTropas().get(order.getParametrosId().get(1));
-                    int vlCost = troop.getRecruitCostMoney();
-                    //assume will recruit maximum allowed numbers
-                    return orderFee(order.getOrdem(), nation) + qtTroops * vlCost;
+                case "413":
+                    return recruitmentCost(order, nation, cenario, game, newArmies);
+                case "490":
+                    return bridgeCost(order, nation);
                 case "531":
                     Cidade port = orderCity(order, nation);
                     if (port == null) return 0;
@@ -136,8 +137,10 @@ public class AcaoFacade implements Serializable {
                     int qtGold = market.getProdutoVlCompra(ConverterFactory.intToProduto(productType, market.getProdutos()));
                     int qtProduct = SysApoio.parseInt(order.getParametrosId().get(1));
                     return qtProduct * qtGold;
-                case "530", "535", "946":
-                    // Fixed construction prices and transfers do not debit a discounted order fee.
+                case "946":
+                    return transferCost(order, nation);
+                case "530", "535":
+                    // Fixed construction prices do not debit a discounted order fee.
                     return order.getOrdem().getCusto();
                 default:
                     return orderFee(order.getOrdem(), nation);
@@ -147,17 +150,102 @@ public class AcaoFacade implements Serializable {
         }
     }
 
-    private Cidade orderCity(PersonagemOrdem order, Nacao nation) {
+    private int bridgeCost(PersonagemOrdem order, Nacao nation) {
+        if (order.getParametrosId().isEmpty()) return 0;
+        // Stored directions use the original order codes, independent of the UI language.
+        int side = Integer.parseInt(ConverterFactory.direcaoToStr(order.getParametrosId().get(0)));
+        Cidade city = orderCity(order, nation);
+        if (side == 0 || city == null || city.getLocal() == null) return 0;
+        Local hex = city.getLocal();
+        if (hex.isPonte(side) || hex.isVau(side)) return 0;
+        if (hex.isRiacho(side)) return 5000;
+        return hex.isRio(side) && hex.isEstrada(side) ? 10000 : 0;
+    }
+
+    private int transferCost(PersonagemOrdem order, Nacao nation) {
+        List<String> args = order.getParametrosId();
+        if (args.size() < 2) return 0;
+        int recipient = SysApoio.parseInt(args.get(0));
+        if (recipient <= 0 || recipient == SysApoio.parseInt(nation.getCodigo())) return 0;
+        Cidade city = orderCity(order, nation);
+        if (city != null && city.isSitiado()) return 0;
+        // The catalogue fee is an affordability gate. Commission is paid first, then the transfer.
+        int cash = nation.getMoney();
+        if (cash < orderFee(order.getOrdem(), nation)) return 0;
+        int requested = Math.min(cash, SysApoio.parseInt(args.get(1)));
+        if (requested <= 0) return 0;
+        int commission = requested / 10;
+        return commission + Math.min(requested, cash - commission);
+    }
+
+    private int recruitmentCost(PersonagemOrdem order, Nacao nation, Cenario scenario,
+            Partida game, Set<Personagem> newArmies) {
+        List<String> args = order.getParametrosId();
+        if (args.size() < 2) return 0;
+        String code = args.get(1);
+        if (code == null || code.isBlank()) return 0;
+        TipoTropa troop = scenario.getTipoTropas().get(code);
+        if (troop == null || !code.equalsIgnoreCase(troop.getCodigo())) {
+            troop = scenario.getTipoTropas().values().stream()
+                    .filter(t -> code.equalsIgnoreCase(t.getCodigo())).findFirst().orElse(null);
+        }
+        if (troop == null) return 0;
+        Personagem commander = orderCharacter(order, nation);
+        Cidade city = commander == null ? nacaoFacade.getCidade(nation, order.getNome())
+                : commander.getLocal() == null ? null : commander.getLocal().getCidade();
+        int quantity = SysApoio.parseInt(args.get(0));
+        if (game != null && city != null && city.getNacao() != null) {
+            // In a host city the owner supplies the slots and the recruiter supplies the order limit.
+            Nacao owner = city.getNacao();
+            boolean sameCulture = city.getRaca() != null && city.getRaca() == owner.getRaca();
+            int slots = RecruitmentRules.citySlots(city.getTamanho(), sameCulture, owner);
+            int limit = Math.min(slots, RecruitmentRules.orderSlots(slots, game, nation));
+            float factor = troop.getFactorRecruits(game.isNewRules());
+            if (!(factor > 0)) return 0;
+            int maximum = (int) (limit / factor);
+            quantity = quantity <= 0 ? maximum : Math.min(quantity, maximum);
+        } else if (quantity <= 0) {
+            quantity = nacaoFacade.getCidadeRecruitingLimit(nation, order.getNome(), scenario);
+        }
+        if (quantity <= 0) return 0;
+        long purchase = (long) quantity * troop.getRecruitCostMoney();
+        if (nation.hasHabilidade(";NDH;")) {
+            purchase = purchase * (100 - nation.getHabilidadeValor(";NDH;")) / 100;
+        }
+        long cost = orderFee(order.getOrdem(), nation) + purchase;
+        // City recruitment is into the garrison or a designated target in the free-creation scenario.
+        if (commander != null && !nation.hasHabilidadeNacao("0021") && !nation.hasHabilidade(";PAF;")
+                && !new PersonagemFacade().isInExercito(commander)
+                && (newArmies == null || newArmies.add(commander))) {
+            cost += armyCreationCost(scenario);
+        }
+        return (int) Math.min(Integer.MAX_VALUE, cost);
+    }
+
+    private static int armyCreationCost(Cenario scenario) {
+        for (String flag : List.of(";GA2;", ";GA5;", ";GA1;", ";GA0;")) {
+            if (scenario.hasHabilidade(flag)) return scenario.getHabilidadeValor(flag);
+        }
+        return 5000;
+    }
+
+    private static Personagem orderCharacter(PersonagemOrdem order, Nacao nation) {
         String name = order.getNome();
         // A character and a city can share a name. Resolve character orders at the actor's hex.
         if (!"F".equals(order.getOrdem().getTipoPersonagem())) {
             for (Personagem pc : nation.getPersonagens()) {
                 if (name.equals(pc.getNome())) {
-                    return pc.getLocal() == null ? null : pc.getLocal().getCidade();
+                    return pc;
                 }
             }
         }
-        return nacaoFacade.getCidade(nation, name);
+        return null;
+    }
+
+    private Cidade orderCity(PersonagemOrdem order, Nacao nation) {
+        Personagem pc = orderCharacter(order, nation);
+        if (pc == null) return nacaoFacade.getCidade(nation, order.getNome());
+        return pc.getLocal() == null ? null : pc.getLocal().getCidade();
     }
 
     private int improvementCost(PersonagemOrdem order, Nacao nation, Cenario scenario) {

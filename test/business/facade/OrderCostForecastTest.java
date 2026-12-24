@@ -1,13 +1,16 @@
 package business.facade;
 
+import java.util.HashSet;
 import java.util.List;
 import model.Cenario;
 import model.Cidade;
+import model.Exercito;
 import model.Habilidade;
 import model.HabilidadeNacao;
 import model.Local;
 import model.Nacao;
 import model.Ordem;
+import model.Partida;
 import model.Personagem;
 import model.PersonagemOrdem;
 import model.TipoTropa;
@@ -22,10 +25,14 @@ class OrderCostForecastTest {
     private final Cenario scenario = new Cenario();
 
     private void power(String code, int value) {
+        power(nation, code, value);
+    }
+
+    private void power(baseLib.BaseModel target, String code, int value) {
         Habilidade power = new Habilidade();
         power.setCodigo(code);
         power.setValor(value);
-        nation.addHabilidade(power);
+        target.addHabilidade(power);
     }
 
     private void legacy(String code, int value) {
@@ -144,6 +151,51 @@ class OrderCostForecastTest {
         assertEquals(2000, cost(growth));
     }
 
+    @ParameterizedTest
+    @CsvSource({"NO,5000", "ne,10000", "L,0", "SE,0", "SO,0", "O,0", "C,0", "invalid,0"})
+    void bridgeUsesTheSelectedEdgeAndIgnoresCommanderDiscount(String side, int price) {
+        Local hex = cityAtActor().getLocal();
+        hex.setRiacho("145");
+        hex.setRio("23");
+        hex.setEstrada("2");
+        hex.setPonte("4");
+        hex.setVau("5");
+        power(";PEC;", 20);
+        PersonagemOrdem order = action("490", "C", 0);
+        order.setParametrosId(List.of(side));
+        assertEquals(price, cost(order));
+        assertEquals("4", hex.getPonte());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"6000,5000,5500", "5000,5000,5000", "2000,5000,2000", "6000,109,119",
+        "1000,10,11", "999,10,0", "6000,0,0", "6000,-1,0", "6000,'',0"})
+    void transferPaysCommissionFirstAndUsesTheAvailableBalance(int money, String amount, int expected) {
+        nation.setMoney(money);
+        nation.setCodigo("1");
+        PersonagemOrdem order = action("946", "F", 1000);
+        order.setParametrosId(List.of("2", amount));
+        assertEquals(expected, cost(order));
+        assertEquals(money, nation.getMoney());
+    }
+
+    @Test void transferGateUsesCityDiscountButTheCommissionDoesNot() {
+        nation.setMoney(800);
+        nation.setCodigo("1");
+        Cidade city = cityAtActor();
+        PersonagemOrdem order = action("946", "F", 1000);
+        order.setNome(city.getNome());
+        order.setParametrosId(List.of("2", "100"));
+        assertEquals(0, cost(order));
+        power(";PET;", 20);
+        assertEquals(110, cost(order));
+        city.setSitiado(true);
+        assertEquals(0, cost(order));
+        city.setSitiado(false);
+        order.setParametrosId(List.of("1", "100"));
+        assertEquals(0, cost(order));
+    }
+
     @Test void troopPurchaseIsSeparateFromTheOrderFee() {
         power(";PEC;", 20);
         TipoTropa troop = new TipoTropa();
@@ -155,5 +207,102 @@ class OrderCostForecastTest {
         assertEquals(500, cost(recruit));
         recruit.getOrdem().setCusto(100);
         assertEquals(580, cost(recruit));
+        power(";NDH;", 10);
+        assertEquals(530, cost(recruit));
+    }
+
+    private PersonagemOrdem recruit(String quantity, int price) {
+        TipoTropa troop = new TipoTropa();
+        troop.setCodigo("ship");
+        troop.setRecruitCostMoney(price);
+        scenario.getTipoTropas().put("Ships", troop);
+        PersonagemOrdem order = action("411", "C", 0);
+        order.setParametrosId(List.of(quantity, "ship"));
+        return order;
+    }
+
+    @Test void creationIsIndependentOfHiringDiscountAndArmyPassengersPayNoCreationFee() {
+        cityAtActor();
+        Personagem pc = nation.getPersonagens().get(0);
+        PersonagemOrdem order = recruit("10", 500);
+        power(";NDH;", 10);
+        assertEquals(9500, cost(order));
+        pc.setExercito(new Exercito());
+        assertEquals(4500, cost(order));
+        pc.setExercito(null);
+        Personagem leader = new Personagem();
+        pc.setLider(leader);
+        assertEquals(9500, cost(order));
+        leader.setExercito(new Exercito());
+        assertEquals(4500, cost(order));
+    }
+
+    @ParameterizedTest
+    @CsvSource({";GA0;,0", ";GA1;,1000", ";GA2;,2000", ";GA5;,5000"})
+    void creationUsesScenarioPriceEvenForFreeTroops(String flag, int price) {
+        cityAtActor();
+        PersonagemOrdem order = recruit("10", 0);
+        power(scenario, flag, price);
+        assertEquals(price, cost(order));
+        power(";PAF;", 0);
+        assertEquals(0, cost(order));
+        nation.remHabilidade(";PAF;");
+        legacy("0021", 0);
+        assertEquals(0, cost(order));
+    }
+
+    @Test void reservesOneArmyPerCommanderAndHonoursTheSlotLimitForBlankAndOversizedOrders() {
+        Partida game = new Partida();
+        game.setCenario(scenario);
+        power(game, ";GNR;", 1);
+        power(scenario, ";GRL100;", 100);
+        power(";NDH;", 10);
+        cityAtActor();
+        PersonagemOrdem order = recruit("", 11);
+        power(scenario.getTipoTropas().get("Ships"), ";TCR10;", 10);
+        var planned = new HashSet<Personagem>();
+        assertEquals(5099, facade.forecastCost(order, nation, scenario, null, game, planned));
+        order.setParametrosId(List.of("25", "ship"));
+        assertEquals(99, facade.forecastCost(order, nation, scenario, null, game, planned));
+        order.setParametrosId(List.of("3", "ship"));
+        assertEquals(29, facade.forecastCost(order, nation, scenario, null, game, planned));
+        assertEquals(1, planned.size());
+        assertEquals(5029, facade.forecastCost(order, nation, scenario, null, game, new HashSet<>()));
+    }
+
+    @Test void hostSuppliesCitySlotsButRecruiterSuppliesOrderLimitAndDiscount() {
+        Partida game = new Partida();
+        game.setCenario(scenario);
+        power(game, ";GNR;", 1);
+        power(";PAF;", 1);
+        power(";PRA;", 1);
+        power(";NDH;", 10);
+        power(";NRE;", 20);
+        Cidade city = cityAtActor();
+        Nacao host = new Nacao();
+        city.setNacao(host);
+        host.setRaca(new model.Raca());
+        city.setRaca(host.getRaca());
+        power(host, ";NRE;", 100);
+        PersonagemOrdem order = recruit("", 10);
+        power(scenario.getTipoTropas().get("Ships"), ";TCR10;", 10);
+        assertEquals(450, facade.forecastCost(order, nation, scenario, null, game, null));
+        city.setRaca(new model.Raca());
+        assertEquals(360, facade.forecastCost(order, nation, scenario, null, game, null));
+        power(game, ";GRL100;", 100);
+        order.setParametrosId(List.of("1000", "ship"));
+        assertEquals(108, facade.forecastCost(order, nation, scenario, null, game, null));
+    }
+
+    @Test void cityRecruitmentDoesNotCreateAnArmyForANamesakeAndMissingInputsDoNotReserveGold() {
+        Cidade city = cityAtActor();
+        city.setNome("Actor");
+        PersonagemOrdem order = recruit("10", 100);
+        order.getOrdem().setTipoPersonagem("F");
+        assertEquals(1000, cost(order));
+        order.setParametrosId(List.of(""));
+        assertEquals(0, cost(order));
+        order.setParametrosId(List.of("1", "missing"));
+        assertEquals(0, cost(order));
     }
 }
