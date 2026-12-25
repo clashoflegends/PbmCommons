@@ -44,6 +44,12 @@ public class CidadeFacade implements Serializable {
     private final int[] producaoFator = {100, 100, 80, 60, 40, 20};
 
     public int getArrecadacaoImpostos(Cidade city) {
+        if (city == null || city.getNacao() == null) return 0;
+        return getArrecadacaoImpostos(city, city.getNacao().getImpostos());
+    }
+
+    /** Price a proposed rate without changing the nation or its saved orders. */
+    public int getArrecadacaoImpostos(Cidade city, int taxRate) {
         try {
             int base = 2500;
             if (city.getNacao().hasHabilidade(";NSP;") && city.getLocal().getTerreno().isPlanicie()) {
@@ -62,7 +68,7 @@ public class CidadeFacade implements Serializable {
             if (city.getNacao().hasHabilidade(";NTH;") && isHeroPresent(city)) {
                 base = base * (100 + city.getNacao().getHabilidadeValor(";NTH;")) / 100;
             }
-            return (city.getNacao().getImpostos() * base * (Math.max(city.getTamanho() - 1, 0))) / 100;
+            return (taxRate * base * (Math.max(city.getTamanho() - 1, 0))) / 100;
         } catch (NullPointerException ex) {
             return 0;
         }
