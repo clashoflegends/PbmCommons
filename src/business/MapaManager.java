@@ -90,10 +90,14 @@ public class MapaManager implements Serializable {
     private static final AcaoFacade acaoFacade = new AcaoFacade();
     private static final BundleManager labels = SettingsManager.getInstance().getBundleManager();
     private final ImageManager imageFactory = ImageManager.getInstance();
+    private transient MapTerrainStyle terrainStyle;
     private SortedMap<String, Local> locais;
     private Point farPoint;
     private static final Font FONT_COORDINATE_DEFAULT = new Font("Verdana", Font.PLAIN, 10);
     private static final Font FONT_COORDINATE_MOUNTAIN = new Font("Arial", Font.BOLD, 10);
+    /** Display capacity only; never a limit on the armies retained in a hex. */
+    public static final int MAX_ARMY_MARKERS = 8;
+    private static final Font FONT_ARMY_OVERFLOW = new Font(Font.MONOSPACED, Font.BOLD, 8);
 
     public MapaManager(Cenario aCenario, JPanel form) {
         this.cenario = aCenario;
@@ -159,6 +163,20 @@ public class MapaManager implements Serializable {
         imageFactory.waitForAll();
     }
 
+    /** Sets a per-map presentation provider. Null restores the existing terrain images. */
+    public void setTerrainStyle(MapTerrainStyle terrainStyle) {
+        this.terrainStyle = terrainStyle;
+    }
+
+    private Image getTerrainImage(String terrainCode) {
+        Image defaultImage = imageFactory.getTerrainImages(terrainCode);
+        return terrainStyle == null ? defaultImage : terrainStyle.getTerrainImage(terrainCode, defaultImage);
+    }
+
+    private Image getLandingImage(int direction, Image defaultImage) {
+        return terrainStyle == null ? defaultImage : terrainStyle.getLandingImage(direction, defaultImage);
+    }
+
     public Point getMapMaxSize(Collection<Local> listaLocal) {
         int[] ret = {0, 0};
         int row, col;
@@ -175,12 +193,47 @@ public class MapaManager implements Serializable {
         return new Point(ret[1] * 60 + 30, ret[0] * 45 + 60);
     }
 
+    /** Additional nation markers represented by the overflow badge after existing army grouping. */
+    public static int getArmyOverflowCount(Local local) {
+        if (local == null || local.getExercitos().size() <= MAX_ARMY_MARKERS) return 0;
+        java.util.SortedSet<Nacao> nations = new java.util.TreeSet<>();
+        for (Exercito army : local.getExercitos().values()) {
+            Nacao nation = exercitoFacade.getNacao(army);
+            if (nation != null) nations.add(nation);
+        }
+        return nations.size() > MAX_ARMY_MARKERS ? nations.size() - (MAX_ARMY_MARKERS - 1) : 0;
+    }
+
+    private static void drawArmyOverflow(Graphics2D parent, int x, int y, int count) {
+        Graphics2D graphics = (Graphics2D) parent.create();
+        try {
+            // Inside the hex, above the last icon's center, clear of ship/artifact indicator pixels.
+            graphics.translate(x + 46, y + 32);
+            graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+            graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
+            graphics.setStroke(new BasicStroke(1f));
+            graphics.setColor(Color.WHITE);
+            graphics.fillRect(0, 0, 13, 10);
+            graphics.setColor(Color.BLACK);
+            graphics.drawRect(0, 0, 12, 9);
+            graphics.clipRect(1, 1, 11, 8);
+            graphics.setFont(FONT_ARMY_OVERFLOW);
+            String text = "+" + count;
+            int width = graphics.getFontMetrics().stringWidth(text);
+            graphics.translate(1, 0);
+            graphics.scale(Math.min(1, 11.0 / width), 1);
+            graphics.drawString(text, 0, 8);
+        } finally {
+            graphics.dispose();
+        }
+    }
+
     private void printHex(Graphics2D big, Local local, Jogador observer) {
         //calcula coordenadas e posicao no grafico.
         final Point point = ConverterFactory.localToPoint(local);
         final int x = (int) point.getX(), y = (int) point.getY();
         //terreno basico
-        big.drawImage(imageFactory.getTerrainImages(localFacade.getTerrenoCodigo(local)), x, y, form);
+        big.drawImage(getTerrainImage(localFacade.getTerrenoCodigo(local)), x, y, form);
         //Camping restrictions for battle royal
         if (SettingsManager.getInstance().isConfig("showCampRestriction", "1", "0") && localFacade.isCampingAllowed(observer, local)) {
             //print fog for near cities
@@ -197,15 +250,18 @@ public class MapaManager implements Serializable {
         for (int direcao = 1; direcao < 7; direcao++) {
             //detalhe estrada
             if (localFacade.isEstrada(local, direcao)) {
-                big.drawImage(this.desenhoTerrenoDetalhes[direcao + 17], x, y, form);
+                Image road = this.desenhoTerrenoDetalhes[direcao + 17];
+                big.drawImage(terrainStyle == null ? road : terrainStyle.getRoadImage(direcao, road), x, y, form);
             }
             //detalhe rio
             if (localFacade.isRio(local, direcao)) {
-                big.drawImage(this.desenhoTerrenoDetalhes[direcao + 11], x, y, form);
+                Image river = this.desenhoTerrenoDetalhes[direcao + 11];
+                big.drawImage(terrainStyle == null ? river : terrainStyle.getRiverImage(direcao, river), x, y, form);
             }
             //detalhe riacho
             if (localFacade.isRiacho(local, direcao)) {
-                big.drawImage(this.desenhoTerrenoDetalhes[direcao + 5], x, y, form);
+                Image stream = this.desenhoTerrenoDetalhes[direcao + 5];
+                big.drawImage(terrainStyle == null ? stream : terrainStyle.getStreamImage(direcao, stream), x, y, form);
             }
             //grava rastro exercito
             if (localFacade.isRastroExercito(local, direcao) && local.isVisible()) {
@@ -213,15 +269,17 @@ public class MapaManager implements Serializable {
             }
             //detalhe ponte
             if (localFacade.isPonte(local, direcao)) {
-                big.drawImage(this.desenhoTerrenoDetalhes[direcao - 1], x, y, form);
+                Image bridge = this.desenhoTerrenoDetalhes[direcao - 1];
+                big.drawImage(terrainStyle == null ? bridge : terrainStyle.getBridgeImage(direcao, bridge), x, y, form);
             }
             //detalhe landing
             if (localFacade.isLanding(local, direcao)) {
-                big.drawImage(this.desenhoTerrenoDetalhes[direcao + 29], x, y, form);
+                big.drawImage(getLandingImage(direcao, this.desenhoTerrenoDetalhes[direcao + 29]), x, y, form);
             }
             //detalhe vau
             if (localFacade.isVau(local, direcao)) {
-                big.drawImage(this.desenhoTerrenoDetalhes[direcao + 23], x, y, form);
+                Image crossing = this.desenhoTerrenoDetalhes[direcao + 23];
+                big.drawImage(terrainStyle == null ? crossing : terrainStyle.getCrossingImage(direcao, crossing), x, y, form);
             }
         }
         //centro populacional
@@ -229,10 +287,13 @@ public class MapaManager implements Serializable {
             Cidade cidade = localFacade.getCidade(local);
             int largura, altura;
             //desenha fortificacao
-            Image fortificacao = this.desenhoCidades[cidadeFacade.getFortificacao(cidade)];
-            largura = fortificacao.getWidth(form);
-            altura = fortificacao.getHeight(form);
-            big.drawImage(fortificacao, x + (ImageManager.HEX_SIZE - largura) / 2, y + 34 - altura, form);
+            if (terrainStyle == null || !terrainStyle.drawFortification(big, x, y,
+                    cidadeFacade.getFortificacao(cidade), cidadeFacade.getTamanho(cidade) == 0)) {
+                Image fortificacao = this.desenhoCidades[cidadeFacade.getFortificacao(cidade)];
+                largura = fortificacao.getWidth(form);
+                altura = fortificacao.getHeight(form);
+                big.drawImage(fortificacao, x + (ImageManager.HEX_SIZE - largura) / 2, y + 34 - altura, form);
+            }
 
             if (CenarioFacade.isPrintGoldMine(this.cenario, local)) {
                 //imprime gold mine
@@ -247,25 +308,32 @@ public class MapaManager implements Serializable {
                     cpEscondido = 9;
                 }
                 //desenha cidade
-                Image coloredCity = ColorFactory.setNacaoColor(
-                        this.desenhoCidades[cidadeFacade.getTamanho(cidade) + 6 + cpEscondido],
-                        cidadeFacade.getNacaoColorFill(cidade),
-                        cidadeFacade.getNacaoColorBorder(cidade),
-                        form);
-                largura = coloredCity.getWidth(form);
-                altura = coloredCity.getHeight(form);
-                big.drawImage(coloredCity, x + (ImageManager.HEX_SIZE - largura) / 2, y + 34 - altura, form);
+                Color cityFill = cidadeFacade.getNacaoColorFill(cidade);
+                Color cityBorder = cidadeFacade.getNacaoColorBorder(cidade);
+                if (terrainStyle == null || !terrainStyle.drawSettlement(big, x, y,
+                        cidadeFacade.getTamanho(cidade), cpEscondido != 0, cityFill, cityBorder)) {
+                    Image coloredCity = ColorFactory.setNacaoColor(
+                            this.desenhoCidades[cidadeFacade.getTamanho(cidade) + 6 + cpEscondido],
+                            cityFill, cityBorder, form);
+                    largura = coloredCity.getWidth(form);
+                    altura = coloredCity.getHeight(form);
+                    big.drawImage(coloredCity, x + (ImageManager.HEX_SIZE - largura) / 2, y + 34 - altura, form);
+                }
 
                 //desenha docas
-                Image docas = this.desenhoCidades[cidadeFacade.getDocas(cidade) + 12];
-                largura = docas.getWidth(form);
-                big.drawImage(docas, x + (ImageManager.HEX_SIZE - largura) / 2, y + 2, form);
+                if (terrainStyle == null || !terrainStyle.drawDockMarker(big, x, y, cidadeFacade.getDocas(cidade))) {
+                    Image docas = this.desenhoCidades[cidadeFacade.getDocas(cidade) + 12];
+                    largura = docas.getWidth(form);
+                    big.drawImage(docas, x + (ImageManager.HEX_SIZE - largura) / 2, y + 2, form);
+                }
 
                 //desenha capital
                 if (cidadeFacade.isCapital(cidade)) {
-                    Image capital = this.desenhoCidades[15];
-                    largura = capital.getWidth(form);
-                    big.drawImage(capital, x + (ImageManager.HEX_SIZE - largura) / 2, y + 30, form);
+                    if (terrainStyle == null || !terrainStyle.drawCapitalMarker(big, x, y)) {
+                        Image capital = this.desenhoCidades[15];
+                        largura = capital.getWidth(form);
+                        big.drawImage(capital, x + (ImageManager.HEX_SIZE - largura) / 2, y + 30, form);
+                    }
                 }
             }
             if (CenarioFacade.isPrintNome(this.cenario, cidade)) {
@@ -318,35 +386,50 @@ public class MapaManager implements Serializable {
             big.drawImage(imageFactory.doDrawExplosion(), x + dx, y + dy, form);
         }
         //grava numero hex
-        if (local.getTerreno().isMontanha()) {
-            //store font
-            final Font fontBefore = big.getFont();
-            //load color
-            final Color fontColor = ColorFactory.getColorBd(SettingsManager.getInstance().getConfig("MapColorCoordinate", "efefef"));
-            //switch font to mountain (BOLD)
-            big.setFont(FONT_COORDINATE_MOUNTAIN);
-            //draw a background box
-            FontMetrics fm = big.getFontMetrics();
-            Rectangle2D rect = fm.getStringBounds(LocalFacade.getCoordenadas(local), big);
+        if (terrainStyle == null || !terrainStyle.drawCoordinates(big, x, y, LocalFacade.getCoordenadas(local))) {
+            if (local.getTerreno().isMontanha()) {
+                //store font
+                final Font fontBefore = big.getFont();
+                //load color
+                final Color fontColor = ColorFactory.getColorBd(SettingsManager.getInstance().getConfig("MapColorCoordinate", "efefef"));
+                //switch font to mountain (BOLD)
+                big.setFont(FONT_COORDINATE_MOUNTAIN);
+                //draw a background box
+                FontMetrics fm = big.getFontMetrics();
+                Rectangle2D rect = fm.getStringBounds(LocalFacade.getCoordenadas(local), big);
 
-            //set color then draw
-            big.setColor(fontColor);
-            big.fillRect(x + 16, y - fm.getAscent() + 18, (int) rect.getWidth() + 2, (int) rect.getHeight() + 2);
-            //restore previous font
-            big.setFont(fontBefore);
+                //set color then draw
+                big.setColor(fontColor);
+                big.fillRect(x + 16, y - fm.getAscent() + 18, (int) rect.getWidth() + 2, (int) rect.getHeight() + 2);
+                //restore previous font
+                big.setFont(fontBefore);
+            }
+            big.setColor(Color.BLACK);
+            big.drawString(LocalFacade.getCoordenadas(local), x + 16, y + 18);
         }
-        big.setColor(Color.BLACK);
-        big.drawString(LocalFacade.getCoordenadas(local), x + 16, y + 18);
         //exercitos presentes
         final SortedMap<Nacao, Image> armyListNoDups = new TreeMap<>();
         final List<Image> armyList = new ArrayList<>();
+        final java.util.Set<Nacao> navalNations = new java.util.TreeSet<>();
 
         //monta a lista das nacoes com exercitos presentes no local
         final boolean armyIconDrawType = SettingsManager.getInstance().isConfig("DrawAllArmyIcons", "1", "1");
         for (Exercito exercito : localFacade.getExercitos(local).values()) {
             Image img = imageFactory.getExercito(exercito);
             Nacao nac = exercitoFacade.getNacao(exercito);
-            armyListNoDups.put(nac, img);
+            Image groupedImage = img;
+            if (terrainStyle != null) {
+                Color fill = cidadeFacade.getNationColorFill(nac);
+                Color border = cidadeFacade.getNationColorBorder(nac);
+                boolean navy = exercito.getTamanhoEsquadra() > 0 || exercitoFacade.isEsquadra(exercito);
+                if (navy) navalNations.add(nac);
+                Image original = img;
+                img = navy ? terrainStyle.getNavyImage(fill, border, original)
+                        : terrainStyle.getArmyImage(fill, border, original);
+                groupedImage = !navy && navalNations.contains(nac)
+                        ? terrainStyle.getNavyImage(fill, border, original) : img;
+            }
+            armyListNoDups.put(nac, groupedImage);
             armyList.add(img);
         }
         //decide which list to use
@@ -370,11 +453,14 @@ public class MapaManager implements Serializable {
         }
         //imprime de acordo com a quantidade
         int nn = 0;
+        int visibleCount = values.size() > MAX_ARMY_MARKERS ? MAX_ARMY_MARKERS - 1 : values.size();
         for (Image imgShield : values) {
+            if (nn == visibleCount) break;
             //FIXME: imprimir exercito de nacao desconhecida???
             big.drawImage(imgShield, x + posXY[nn][0], y + posXY[nn][1], form);
             nn++;
         }
+        if (values.size() > visibleCount) drawArmyOverflow(big, x, y, values.size() - visibleCount);
         Iterator lista;
         //artefatoes presentes
         lista = localFacade.getArtefatos(local).values().iterator();
@@ -704,7 +790,9 @@ public class MapaManager implements Serializable {
         legendaCounter = 0;
         x = 10 + gap;
         y = 50;
-        for (Image img : imageFactory.getTerrainImages()) {
+        String[] terrainCodes = {"?", "E", "C", "L", "F", "P", "M", "H", "S", "D", "W", "K"};
+        for (String terrainCode : terrainCodes) {
+            Image img = getTerrainImage(terrainCode);
             big.drawImage(img, x, y, form);
             big.drawString(labels.getString(legendas[legendaCounter++]), x + gap * 2 + img.getWidth(form), y + img.getHeight(form) / 2);
             y += img.getWidth(form) + gap;
@@ -718,11 +806,21 @@ public class MapaManager implements Serializable {
         y = 50;
         legendaCounter = 0;
         int ii = 0;
-        final Image terrainShore = imageFactory.getTerrainImages("L");
-        final Image terrainPlains = imageFactory.getTerrainImages("P");
+        final Image terrainShore = getTerrainImage("L");
+        final Image terrainPlains = getTerrainImage("P");
         big.drawImage(terrainShore, x, y, form);
         big.drawString(labels.getString(legendas[legendaCounter++]), x + gap + terrainShore.getWidth(form), y + terrainShore.getHeight(form) / 2);
         for (Image img : desenhoTerrenoDetalhes) {
+            if (terrainStyle != null) {
+                if (ii < 6) img = terrainStyle.getBridgeImage(ii + 1, img);
+                else if (ii < 12) img = terrainStyle.getStreamImage(ii - 5, img);
+                else if (ii >= 12 && ii < 18) img = terrainStyle.getRiverImage(ii - 11, img);
+                else if (ii >= 18 && ii < 24) img = terrainStyle.getRoadImage(ii - 17, img);
+                else if (ii >= 24 && ii < 30) img = terrainStyle.getCrossingImage(ii - 23, img);
+            }
+            if (ii >= 30) {
+                img = getLandingImage(ii - 29, img);
+            }
             big.drawImage(img, x, y, form);
             ii++;
             if (ii % 6 == 0) {
@@ -736,14 +834,22 @@ public class MapaManager implements Serializable {
 
         image = desenhoDetalhes[dtFogofwar];
         big.drawImage(terrainPlains, x, y, form);
-        big.drawImage(desenhoCidades[3], x + (ImageManager.HEX_SIZE - desenhoCidades[3].getWidth(form)) / 2, y + 34 - desenhoCidades[3].getHeight(form), form);
-        big.drawImage(this.desenhoCidades[11], x + (ImageManager.HEX_SIZE - this.desenhoCidades[11].getWidth(form)) / 2, y + 34 - this.desenhoCidades[11].getHeight(form), form);
+        if (terrainStyle == null || !terrainStyle.drawFortification(big, x, y, 3, false)) {
+            big.drawImage(desenhoCidades[3], x + (ImageManager.HEX_SIZE - desenhoCidades[3].getWidth(form)) / 2, y + 34 - desenhoCidades[3].getHeight(form), form);
+        }
+        if (terrainStyle == null || !terrainStyle.drawSettlement(big, x, y, 5, false, Color.GRAY, Color.BLACK)) {
+            big.drawImage(this.desenhoCidades[11], x + (ImageManager.HEX_SIZE - this.desenhoCidades[11].getWidth(form)) / 2, y + 34 - this.desenhoCidades[11].getHeight(form), form);
+        }
         big.drawString(labels.getString(legendas[legendaCounter++]), x + gap + image.getWidth(form), y + image.getHeight(form) / 2);
         y += image.getWidth(form) + gap;
 
         big.drawImage(terrainPlains, x, y, form);
-        big.drawImage(desenhoCidades[3], x + (ImageManager.HEX_SIZE - desenhoCidades[3].getWidth(form)) / 2, y + 34 - desenhoCidades[3].getHeight(form), form);
-        big.drawImage(this.desenhoCidades[11], x + (ImageManager.HEX_SIZE - this.desenhoCidades[11].getWidth(form)) / 2, y + 34 - this.desenhoCidades[11].getHeight(form), form);
+        if (terrainStyle == null || !terrainStyle.drawFortification(big, x, y, 3, false)) {
+            big.drawImage(desenhoCidades[3], x + (ImageManager.HEX_SIZE - desenhoCidades[3].getWidth(form)) / 2, y + 34 - desenhoCidades[3].getHeight(form), form);
+        }
+        if (terrainStyle == null || !terrainStyle.drawSettlement(big, x, y, 5, false, Color.GRAY, Color.BLACK)) {
+            big.drawImage(this.desenhoCidades[11], x + (ImageManager.HEX_SIZE - this.desenhoCidades[11].getWidth(form)) / 2, y + 34 - this.desenhoCidades[11].getHeight(form), form);
+        }
         big.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, .6f));
         big.drawImage(this.desenhoDetalhes[dtFogofwar], x, y, form);
         big.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 1.0f));
@@ -766,6 +872,7 @@ public class MapaManager implements Serializable {
         x += 200;
         y = 50;
         for (Image img : desenhoCidades) {
+            if (terrainStyle != null) img = terrainStyle.getCityLegendImage(legendaCounter, img);
             big.drawImage(img, x, y, form);
             big.drawString(labels.getString(legendas[legendaCounter++]), x + gap + img.getWidth(form), y + img.getHeight(form) / 2);
             y += img.getWidth(form) + gap;

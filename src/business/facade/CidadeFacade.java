@@ -273,16 +273,21 @@ public class CidadeFacade implements Serializable {
     }
 
     public Color getNacaoColorFill(Cidade cidade) {
+        return getNationColorFill(cidade == null ? null : cidade.getNacao());
+    }
+
+    /** Same map color policy for known nations whether or not a city is present. */
+    public Color getNationColorFill(Nacao nacao) {
         //FIXME: move para nacaoFacade
         try {
-            Color override = getColorBlindFillOverride(cidade.getNacao());
+            Color override = getColorBlindFillOverride(nacao);
             if (override != null) {
                 return override;
             }
-            if (cidade.getNacao().getFillColor() == null) {
-                return ColorFactory.colorFill[SysApoio.parseInt(cidade.getNacao().getCodigo())];
+            if (nacao.getFillColor() == null) {
+                return ColorFactory.colorFill[SysApoio.parseInt(nacao.getCodigo())];
             } else {
-                return cidade.getNacao().getFillColor();
+                return nacao.getFillColor();
             }
         } catch (Exception ex) {
             return ColorFactory.colorFill[0];
@@ -310,12 +315,16 @@ public class CidadeFacade implements Serializable {
     }
 
     public Color getNacaoColorBorder(Cidade cidade) {
+        return getNationColorBorder(cidade == null ? null : cidade.getNacao());
+    }
+
+    public Color getNationColorBorder(Nacao nacao) {
         //FIXME: move para nacaoFacade
         try {
-            if (cidade.getNacao().getBorderColor() == null) {
-                return ColorFactory.colorBorder[SysApoio.parseInt(cidade.getNacao().getCodigo())];
+            if (nacao.getBorderColor() == null) {
+                return ColorFactory.colorBorder[SysApoio.parseInt(nacao.getCodigo())];
             } else {
-                return cidade.getNacao().getBorderColor();
+                return nacao.getBorderColor();
             }
         } catch (Exception ex) {
             return ColorFactory.colorBorder[0];
