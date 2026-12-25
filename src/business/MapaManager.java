@@ -14,6 +14,7 @@ import business.facade.JogadorFacade;
 import business.facade.LocalFacade;
 import business.facade.PersonagemFacade;
 import business.converter.ColorFactory;
+import business.services.MapLegend;
 import business.services.TagManager;
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
@@ -767,195 +768,24 @@ public class MapaManager implements Serializable {
     }
 
     public void printLegenda(String dirName) {
-
-        int legendaCounter;
-        int x, y, ih = 800, iw = 1200, gap = 12;
-        String[] legendas;
-        BufferedImage megaMap = new BufferedImage(iw, ih, BufferedImage.TRANSLUCENT);
-        Image image;
-        Graphics2D big;
-        big = megaMap.createGraphics();
-        big.setBackground(Color.WHITE);
-        big.clearRect(0, 0, iw, ih);
-        big.setColor(Color.BLUE);
-        big.drawRect(0 + gap, 0 + gap, iw - gap * 2, ih - gap * 2);
-        big.setFont(new Font("Verdana", Font.BOLD, 14));
-        x = 10 + gap;
-        y = 30;
-        big.drawString(labels.getString("LEGENDA"), x, y);
-        //terrenos
-        legendas = new String[]{"TERRENO.DESCONHECIDO", "TERRENO.ALTO.MAR", "TERRENO.COSTA", "TERRENO.LITORAL", "TERRENO.FLORESTA", "TERRENO.PLANICIE",
+        String[] terrainLabels = {"TERRENO.DESCONHECIDO", "TERRENO.ALTO.MAR", "TERRENO.COSTA", "TERRENO.LITORAL", "TERRENO.FLORESTA", "TERRENO.PLANICIE",
             "TERRENO.MONTANHA", "TERRENO.COLINA", "TERRENO.PANTANO", "TERRENO.DESERTO", "TERRENO.WASTELAND", "TERRENO.LAGO"
         };
-        legendaCounter = 0;
-        x = 10 + gap;
-        y = 50;
-        String[] terrainCodes = {"?", "E", "C", "L", "F", "P", "M", "H", "S", "D", "W", "K"};
-        for (String terrainCode : terrainCodes) {
-            Image img = getTerrainImage(terrainCode);
-            big.drawImage(img, x, y, form);
-            big.drawString(labels.getString(legendas[legendaCounter++]), x + gap * 2 + img.getWidth(form), y + img.getHeight(form) / 2);
-            y += img.getWidth(form) + gap;
-        }
-        //detalhe de terrenos
-        legendas = new String[]{
+        String[] networkLabels = {
             "TERRENO.PONTE", "TERRENO.RIACHO", "TERRENO.RIO", "TERRENO.ESTRADA", "TERRENO.VAU", "TERRENO.LANDING",
             "LOCAL.VISIVEL", "LOCAL.FOGOFWAR", "TAG"
         };
-        x += 200;
-        y = 50;
-        legendaCounter = 0;
-        int ii = 0;
-        final Image terrainShore = getTerrainImage("L");
-        final Image terrainPlains = getTerrainImage("P");
-        big.drawImage(terrainShore, x, y, form);
-        big.drawString(labels.getString(legendas[legendaCounter++]), x + gap + terrainShore.getWidth(form), y + terrainShore.getHeight(form) / 2);
-        for (Image img : desenhoTerrenoDetalhes) {
-            if (terrainStyle != null) {
-                if (ii < 6) img = terrainStyle.getBridgeImage(ii + 1, img);
-                else if (ii < 12) img = terrainStyle.getStreamImage(ii - 5, img);
-                else if (ii >= 12 && ii < 18) img = terrainStyle.getRiverImage(ii - 11, img);
-                else if (ii >= 18 && ii < 24) img = terrainStyle.getRoadImage(ii - 17, img);
-                else if (ii >= 24 && ii < 30) img = terrainStyle.getCrossingImage(ii - 23, img);
-            }
-            if (ii >= 30) {
-                img = getLandingImage(ii - 29, img);
-            }
-            big.drawImage(img, x, y, form);
-            ii++;
-            if (ii % 6 == 0) {
-                y += img.getWidth(form) + gap;
-                if (ii < desenhoTerrenoDetalhes.length) {
-                    big.drawImage(terrainShore, x, y, form);
-                    big.drawString(labels.getString(legendas[legendaCounter++]), x + gap + terrainShore.getWidth(form), y + terrainShore.getHeight(form) / 2);
-                }
-            }
-        }
-
-        image = desenhoDetalhes[dtFogofwar];
-        big.drawImage(terrainPlains, x, y, form);
-        if (terrainStyle == null || !terrainStyle.drawFortification(big, x, y, 3, false)) {
-            big.drawImage(desenhoCidades[3], x + (ImageManager.HEX_SIZE - desenhoCidades[3].getWidth(form)) / 2, y + 34 - desenhoCidades[3].getHeight(form), form);
-        }
-        if (terrainStyle == null || !terrainStyle.drawSettlement(big, x, y, 5, false, Color.GRAY, Color.BLACK)) {
-            big.drawImage(this.desenhoCidades[11], x + (ImageManager.HEX_SIZE - this.desenhoCidades[11].getWidth(form)) / 2, y + 34 - this.desenhoCidades[11].getHeight(form), form);
-        }
-        big.drawString(labels.getString(legendas[legendaCounter++]), x + gap + image.getWidth(form), y + image.getHeight(form) / 2);
-        y += image.getWidth(form) + gap;
-
-        big.drawImage(terrainPlains, x, y, form);
-        if (terrainStyle == null || !terrainStyle.drawFortification(big, x, y, 3, false)) {
-            big.drawImage(desenhoCidades[3], x + (ImageManager.HEX_SIZE - desenhoCidades[3].getWidth(form)) / 2, y + 34 - desenhoCidades[3].getHeight(form), form);
-        }
-        if (terrainStyle == null || !terrainStyle.drawSettlement(big, x, y, 5, false, Color.GRAY, Color.BLACK)) {
-            big.drawImage(this.desenhoCidades[11], x + (ImageManager.HEX_SIZE - this.desenhoCidades[11].getWidth(form)) / 2, y + 34 - this.desenhoCidades[11].getHeight(form), form);
-        }
-        big.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, .6f));
-        big.drawImage(this.desenhoDetalhes[dtFogofwar], x, y, form);
-        big.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 1.0f));
-        big.drawString(labels.getString(legendas[legendaCounter++]), x + gap + image.getWidth(form), y + image.getHeight(form) / 2);
-        y += image.getWidth(form) + gap;
-
-        image = TagManager.getInstance().drawTagStyle3(10, 10).getImage();
-        big.drawImage(image, x, y, form);
-        big.drawString(labels.getString(legendas[legendaCounter++]), x + gap + image.getWidth(form), y + image.getHeight(form) / 2);
-        y += image.getWidth(form) + gap;
-
-        //cidades
-        legendas = new String[]{
+        String[] cityLabels = {
             "CIDADE.FORTIFICACAO0", "CIDADE.FORTIFICACAO1", "CIDADE.FORTIFICACAO2", "CIDADE.FORTIFICACAO3", "CIDADE.FORTIFICACAO4", "CIDADE.FORTIFICACAO5",
             "CIDADE.TAMANHO0", "CIDADE.TAMANHO1", "CIDADE.TAMANHO2", "CIDADE.TAMANHO3", "CIDADE.TAMANHO4", "CIDADE.TAMANHO5",
             "STRING.VAZIA", "CIDADE.DOCAS", "CIDADE.PORTO", "CIDADE.CAPITAL",
             "CIDADE.TAMANHO1.HIDDEN", "CIDADE.TAMANHO2.HIDDEN", "CIDADE.TAMANHO3.HIDDEN", "CIDADE.TAMANHO4.HIDDEN", "CIDADE.TAMANHO5.HIDDEN"
         };
-        legendaCounter = 0;
-        x += 200;
-        y = 50;
-        for (Image img : desenhoCidades) {
-            if (terrainStyle != null) img = terrainStyle.getCityLegendImage(legendaCounter, img);
-            big.drawImage(img, x, y, form);
-            big.drawString(labels.getString(legendas[legendaCounter++]), x + gap + img.getWidth(form), y + img.getHeight(form) / 2);
-            y += img.getWidth(form) + gap;
-        }
-
-        //detalhes
-        x += 250;
-        y = 50;
-        legendaCounter = 0;
-        legendas = new String[]{
+        String[] detailLabels = {
             "EXERCITO.RASTRO",
             "PERSONAGEM", "PERSONAGEM.OUTRA.NACAO", "PERSONAGEM.OUTRA.ALLY", "PERSONAGEM.NPC", "DB.ORDEM.PARAMETRO.ARTEFATO", "ZONA.ECONOMICA", "NAVIOS.PRESENTES", "COMBAT.HERE", "EXPLOSION.HERE"
         };
-        //imprime rastro do exercito
-        big.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        big.setStroke(new BasicStroke(
-                2f,
-                BasicStroke.CAP_ROUND,
-                BasicStroke.JOIN_ROUND,
-                1f,
-                new float[]{5f},
-                0f));
-        big.setColor(Color.PINK);
-        Path2D.Double path = new Path2D.Double();
-        path.moveTo(x, y);
-        path.lineTo(x + 10, y);
-        path.lineTo(x + 20, y + 10);
-        path.lineTo(x + 30, y + 15);
-        big.draw(path);
-        big.setColor(Color.BLUE);
-        big.drawString(labels.getString(legendas[legendaCounter++]), x + gap + (int) path.getBounds().getWidth(), y + (int) path.getBounds().getHeight() / 2);
-        y += path.getBounds().getHeight() + gap;
-
-        //imprime detalhes
-        image = desenhoDetalhes[dtPersonagem];
-        big.drawImage(image, x, y, form);
-        big.drawString(labels.getString(legendas[legendaCounter++]), x + gap + image.getWidth(form), y + image.getHeight(form) / 2);
-        y += image.getWidth(form) + gap;
-
-        image = desenhoDetalhes[dtPersonagemOutra];
-        big.drawImage(image, x, y, form);
-        big.drawString(labels.getString(legendas[legendaCounter++]), x + gap + image.getWidth(form), y + image.getHeight(form) / 2);
-        y += image.getWidth(form) + gap;
-
-        image = desenhoDetalhes[dtPersonagemAlly];
-        big.drawImage(image, x, y, form);
-        big.drawString(labels.getString(legendas[legendaCounter++]), x + gap + image.getWidth(form), y + image.getHeight(form) / 2);
-        y += image.getWidth(form) + gap;
-
-        image = desenhoDetalhes[dtNpc];
-        big.drawImage(image, x, y, form);
-        big.drawString(labels.getString(legendas[legendaCounter++]), x + gap + image.getWidth(form), y + image.getHeight(form) / 2);
-        y += image.getWidth(form) + gap;
-
-        image = desenhoDetalhes[dtArtefato];
-        big.drawImage(image, x, y, form);
-        big.drawString(labels.getString(legendas[legendaCounter++]), x + gap + image.getWidth(form), y + image.getHeight(form) / 2);
-        y += image.getWidth(form) + gap;
-
-        image = desenhoDetalhes[dtGoldmine];
-        big.drawImage(image, x, y, form);
-        big.drawString(labels.getString(legendas[legendaCounter++]), x + gap + image.getWidth(form), y + image.getHeight(form) / 2);
-        y += image.getWidth(form) + gap;
-
-        image = desenhoDetalhes[dtNavio];
-        big.drawImage(image, x, y, form);
-        big.drawString(labels.getString(legendas[legendaCounter++]), x + gap + image.getWidth(form), y + image.getHeight(form) / 2);
-        y += image.getWidth(form) + gap;
-
-        image = imageFactory.doDrawCombat();
-        big.drawImage(image, x, y, form);
-        big.drawString(labels.getString(legendas[legendaCounter++]), x + gap + image.getWidth(form), y + image.getHeight(form) / 2);
-        y += image.getWidth(form) + gap;
-
-        image = imageFactory.doDrawExplosion();
-        big.drawImage(image, x, y, form);
-        big.drawString(labels.getString(legendas[legendaCounter++]), x + gap + image.getWidth(form), y + image.getHeight(form) / 2);
-        y += image.getWidth(form) + gap;
-
-        int breakLine = legendaCounter;
-
-        //exercito
-        legendas = new String[]{
+        String[] nationLabels = {
             "DB.NACAO.NOME.NONE",
             "DB.NACAO.NOME.KINGSCOURT",
             "DB.NACAO.NOME.KINGSCOURT",
@@ -1030,29 +860,118 @@ public class MapaManager implements Serializable {
             "DB.NACAO.NOME.WOODMEN",
             "DB.NACAO.NOME.WOSES"
         };
-        legendaCounter = 0;
-        for (Image img : imageFactory.getExercitosAll()) {
-            if (legendaCounter + breakLine == 28) {
-                x += 250;
-                y = 50;
-            }
-            big.drawImage(img, x, y, form);
-            big.drawString(labels.getString(legendas[legendaCounter++]), x + gap + img.getWidth(form), y + 2 + img.getHeight(form) / 2);
-//            log.info(String.format("Legenda:%s %s %s", legendaCounter-1, legendas[legendaCounter], labels.getString(legendas[legendaCounter])));
-            y += img.getWidth(form) + gap;
+        List<List<MapLegend.Entry>> columns = new ArrayList<>();
+        List<MapLegend.Entry> column = new ArrayList<>();
+        columns.add(column);
+        String[] terrainCodes = {"?", "E", "C", "L", "F", "P", "M", "H", "S", "D", "W", "K"};
+        for (int index = 0; index < terrainCodes.length; index++) {
+            column.add(legendEntry(getTerrainImage(terrainCodes[index]), terrainLabels[index]));
         }
-
-        //finaliza
-        big.dispose();
-        //salva em disco pra debug...
+        Image shore = getTerrainImage("L"), plains = getTerrainImage("P");
+        column = new ArrayList<>(); columns.add(column);
+        for (int group = 0; group < 6; group++) {
+            List<Image> layers = new ArrayList<>(); layers.add(shore);
+            for (int direction = 1; direction <= 6; direction++) {
+                Image image = desenhoTerrenoDetalhes[group * 6 + direction - 1];
+                if (group == 5) image = getLandingImage(direction, image);
+                else if (terrainStyle != null) {
+                    image = switch (group) {
+                        case 0 -> terrainStyle.getBridgeImage(direction, image);
+                        case 1 -> terrainStyle.getStreamImage(direction, image);
+                        case 2 -> terrainStyle.getRiverImage(direction, image);
+                        case 3 -> terrainStyle.getRoadImage(direction, image);
+                        default -> terrainStyle.getCrossingImage(direction, image);
+                    };
+                }
+                layers.add(image);
+            }
+            column.add(legendEntry(legendLayers(layers), networkLabels[group]));
+        }
+        column.add(legendEntry(legendSettlementSample(plains, false), networkLabels[6]));
+        column.add(legendEntry(legendSettlementSample(plains, true), networkLabels[7]));
+        column.add(legendEntry(TagManager.getInstance().drawTagStyle3(10, 10).getImage(), networkLabels[8]));
+        column = new ArrayList<>(); columns.add(column);
+        for (int index = 0; index < desenhoCidades.length; index++) {
+            Image image = desenhoCidades[index];
+            if (terrainStyle != null) image = terrainStyle.getCityLegendImage(index, image);
+            column.add(legendEntry(image, cityLabels[index]));
+        }
+        column = new ArrayList<>(); columns.add(column);
+        BufferedImage trail = new BufferedImage(33, 18, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = trail.createGraphics();
         try {
-            // Save image
-            File file = new File(dirName + "map - legend.png");
-            ImageIO.write(megaMap, "png", file);
-//            ImageIO.write(rendImage, "jpg", file);
+            graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            graphics.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND,
+                    1f, new float[]{5f}, 0f));
+            graphics.setColor(Color.PINK);
+            Path2D.Double path = new Path2D.Double();
+            path.moveTo(1, 1); path.lineTo(11, 1); path.lineTo(21, 11); path.lineTo(31, 16);
+            graphics.draw(path);
+        } finally {
+            graphics.dispose();
+        }
+        column.add(legendEntry(trail, detailLabels[0]));
+        Image[] details = {desenhoDetalhes[dtPersonagem], desenhoDetalhes[dtPersonagemOutra],
+            desenhoDetalhes[dtPersonagemAlly], desenhoDetalhes[dtNpc], desenhoDetalhes[dtArtefato],
+            desenhoDetalhes[dtGoldmine], desenhoDetalhes[dtNavio], imageFactory.doDrawCombat(), imageFactory.doDrawExplosion()};
+        for (int index = 0; index < details.length; index++) {
+            column.add(legendEntry(details[index], detailLabels[index + 1]));
+        }
+        Image[] armies = imageFactory.getExercitosAll();
+        for (int index = 0; index < armies.length; index++) {
+            if (column.size() == 28) { column = new ArrayList<>(); columns.add(column); }
+            column.add(legendEntry(armies[index], nationLabels[index]));
+        }
+        BufferedImage legend = MapLegend.render(labels.getString("LEGENDA"), columns);
+        try {
+            ImageIO.write(legend, "png", new File(dirName + "map - legend.png"));
         } catch (IOException ex) {
             log.fatal("Problem", ex);
         }
+    }
+
+    private MapLegend.Entry legendEntry(Image image, String label) {
+        return new MapLegend.Entry(image, labels.getString(label));
+    }
+
+    private BufferedImage legendLayers(List<Image> layers) {
+        int width = ImageManager.HEX_SIZE, height = ImageManager.HEX_SIZE;
+        for (Image image : layers) {
+            width = Math.max(width, image.getWidth(form));
+            height = Math.max(height, image.getHeight(form));
+        }
+        BufferedImage result = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = result.createGraphics();
+        try {
+            for (Image image : layers) graphics.drawImage(image, 0, 0, form);
+        } finally {
+            graphics.dispose();
+        }
+        return result;
+    }
+
+    private BufferedImage legendSettlementSample(Image plains, boolean fog) {
+        BufferedImage result = legendLayers(List.of(plains));
+        Graphics2D graphics = result.createGraphics();
+        try {
+            if (terrainStyle == null || !terrainStyle.drawFortification(graphics, 0, 0, 3, false)) {
+                Image image = desenhoCidades[3];
+                graphics.drawImage(image, (ImageManager.HEX_SIZE - image.getWidth(form)) / 2,
+                        34 - image.getHeight(form), form);
+            }
+            if (terrainStyle == null || !terrainStyle.drawSettlement(graphics, 0, 0, 5, false, Color.GRAY, Color.BLACK)) {
+                Image image = desenhoCidades[11];
+                graphics.drawImage(image, (ImageManager.HEX_SIZE - image.getWidth(form)) / 2,
+                        34 - image.getHeight(form), form);
+            }
+            if (fog) {
+                graphics.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, .6f));
+                graphics.drawImage(desenhoDetalhes[dtFogofwar], 0, 0, form);
+            }
+        } finally {
+            graphics.dispose();
+        }
+        return result;
     }
 
     public int[] doCoordToPosition(Local destino) {
