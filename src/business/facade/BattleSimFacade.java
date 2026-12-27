@@ -218,6 +218,16 @@ public class BattleSimFacade implements Serializable {
         return ret;
     }
 
+    /** Variable wall damage only. Fixed siege damage is an independent, additive contribution. */
+    public float getVariableSiegeAttack(Pelotao platoon, IExercito army, Local local, Terreno terrain) {
+        int percent = platoon.getTipoTropa().getSiegeAttackPercent();
+        if (percent <= 0 || platoon.getQtd() <= 0) {
+            return 0;
+        }
+        float attack = getPlatoonAttack(platoon, army, local, terrain);
+        return percent == 100 ? attack : (float) (attack * (double) percent / 100);
+    }
+
     private float getTroopAttack(TipoTropa tpTropa, IExercito exercito, final Local local, final Terreno terreno) {
         try {
             float tropasValor = tpTropa.getAtaqueTerreno().get(terreno);

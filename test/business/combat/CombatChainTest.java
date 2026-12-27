@@ -58,6 +58,46 @@ public class CombatChainTest extends LandCombatFixture {
         return ret;
     }
 
+    private static void power(TipoTropa type, String code, int value) {
+        Habilidade ability = new Habilidade();
+        ability.setCodigo(code);
+        ability.setValor(value);
+        type.addHabilidade(ability);
+    }
+
+    private void checkSiege(String code, int percent, int fixed, int expected, int reduction) {
+        Nacao attacker = nacao("att"), owner = nacao("own");
+        Local local = hexWithCity(city(owner, 3, 2));
+        CombatScenario scenario = new CombatScenario(null, local);
+        TipoTropa type = troopType("engine", 50, 50, false);
+        if (code != null) power(type, code, percent);
+        if (fixed > 0) power(type, ";TTS;", fixed);
+        Pelotao engine = platoon(type, 80);
+        engine.setModAtaque(50);
+        ArmySim army = armyAt("Besieger", attacker, local, engine);
+        army.setMoral(50);
+        army.setCombatLevel(CombatLevel.ATTACK_CITY);
+        scenario.addArmy(army, CombatScenario.Provenance.EXACT);
+        scenario.setRelacionamento(attacker, owner, RelationshipMatrix.SWORN_ENEMY);
+        scenario.setRelacionamento(owner, attacker, RelationshipMatrix.SWORN_ENEMY);
+        assertTrue(scenario.isSiegeExpected());
+        assertEquals(80, new business.facade.ExercitoFacade().countSiegeTroops(army));
+        var result = new CombatChain().resolve(scenario, null).getCityResult();
+        assertEquals(expected, result.getSiegeAttack(result.getAttackers().get(0)));
+        assertEquals(reduction, result.getFortificationReduction());
+    }
+
+    @Test void siegeUsesConfiguredPercentAndPreservesLegacyAndMixedTroops() {
+        // Ordinary attack is 25 per unit. The first level of a Fort costs 4,000.
+        checkSiege(";TYTS2;", 200, 0, 4000, 1);
+        checkSiege(";TYTS2;", 175, 0, 3500, 0);
+        checkSiege(";TYTS;", 100, 0, 2000, 0);
+        checkSiege(";TYTS;", 1, 0, 2000, 0);
+        checkSiege(";TYTS;", 100, 200, 18000, 2);
+        checkSiege(";TYTS;", 1, 200, 18000, 2);
+        checkSiege(null, 0, 200, 16000, 2);
+    }
+
     /** An army standing on THIS hex, so the city and the shared attack formula see the same Local. */
     private static ArmySim armyAt(String nome, Nacao nacao, Local local, Pelotao... pelotoes) {
         final ArmySim ret = army(nome, nacao, pelotoes);

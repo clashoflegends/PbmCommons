@@ -85,7 +85,7 @@ public final class RecruitmentRules {
         if (!usesWood(troop)) return new Materials(leather, extra, first(troop, ";TEB50;"),
                 first(troop, ";TEI1000;", ";TEI200;", ";TEI10;"), first(troop, ";TES10;"),
                 first(troop, ";TEF100;", ";TEF200;", ";TEF1000;", ";TEF2000;"), 0, mounts);
-        if (troop.isSiege() && nation.hasHabilidade(";PCW;")) wood /= nation.getHabilidadeValor(";PCW;");
+        if (troop.hasSiegeAttack() && nation.hasHabilidade(";PCW;")) wood /= nation.getHabilidadeValor(";PCW;");
         else if (troop.isBarcos() && nation.hasHabilidade(";PSW;")) wood /= nation.getHabilidadeValor(";PSW;");
         else if (troop.isBarcos() && nation.hasHabilidade(";PSW3;")) wood /= nation.getHabilidadeValor(";PSW3;");
         else if (troop.isBarcos() && legacyShipHalf) wood /= 2;

@@ -68,6 +68,13 @@ class RecruitmentRulesTest {
         assertEquals(123, RecruitmentRules.materials(t,new Nacao(),true,false,false,false,false,false).wood());
     }
 
+    @Test void variableSiegeKeepsWoodDiscount() {
+        TipoTropa t = new TipoTropa(); t.setCodigo("scorpion");
+        ability(t,";TYTS2;",200); ability(t,";TTW50;",50);
+        Nacao n = new Nacao(); ability(n,";PCW;",2);
+        assertEquals(25, RecruitmentRules.materials(t,n,true,false,false,false,false,false).wood());
+    }
+
     @Test void absentWoodDoesNotEvaluateInvalidDiscountDivisor() {
         TipoTropa t = new TipoTropa(); t.setCodigo("ship"); ability(t,";TTN;",1); ability(t,";TEB50;",50);
         Nacao n = new Nacao(); ability(n,";PSW;",0);

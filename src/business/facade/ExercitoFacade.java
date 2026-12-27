@@ -406,7 +406,17 @@ public class ExercitoFacade implements Serializable {
     }
 
     public int getSiege(Exercito exercito) {
-        return getQtHabilidade(exercito, ";TTS;");
+        return countSiegeTroops(exercito);
+    }
+
+    public int countSiegeTroops(IExercito army) {
+        int total = 0;
+        for (Pelotao platoon : army.getPelotoes().values()) {
+            if (platoon.getQtd() > 0 && platoon.getTipoTropa() != null && platoon.getTipoTropa().hasSiegeAttack()) {
+                total += platoon.getQtd();
+            }
+        }
+        return total;
     }
 
     public int getTransportesMinimo(Exercito exercito) {
@@ -793,17 +803,9 @@ public class ExercitoFacade implements Serializable {
         return false;
     }
 
-    /**
-     * Does this army carry siege engines, i.e. will it fight the city's round 0?
-     *
-     * Mirrors {@code ExercitoControlFacade.isSiege} EXACTLY, which is ;TTS; OR ;TYTS;. This copy
-     * tested only ;TTS; and so under-reported a siege, which in a simulator means quietly promising
-     * that a fortification will not be attacked when it will. It had no callers at all when this was
-     * found, so nothing changed behaviour; the point of fixing it is that it is about to acquire
-     * one, and T-902 plans to have the Judge delegate here.
-     */
+    /** Can this army participate in the city's siege round? */
     public boolean isSiege(IExercito army) {
-        return isTropaHabilidadeUma(army, ";TTS;") || isTropaHabilidadeUma(army, ";TYTS;");
+        return countSiegeTroops(army) > 0;
     }
 
     public boolean isHero(IExercito army) {

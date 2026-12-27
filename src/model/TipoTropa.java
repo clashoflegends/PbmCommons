@@ -234,7 +234,24 @@ public class TipoTropa extends BaseModel {
      * @return
      */
     public boolean isSiegeCategory() {
-        return this.hasHabilidade(";TYTS;");
+        return hasHabilidade(";TYTS;") || hasHabilidade(";TYTS2;");
+    }
+
+    /** Count mixed fixed and attack-based siege troops only once. */
+    public boolean hasSiegeAttack() {
+        return isSiege() || isSiegeCategory();
+    }
+
+    /** Old results stored TYTS as a marker with value 1, meaning full attack. */
+    public int getSiegeAttackPercent() {
+        if (hasHabilidade(";TYTS2;")) {
+            return getHabilidadeValor(";TYTS2;");
+        }
+        if (!hasHabilidade(";TYTS;")) {
+            return 0;
+        }
+        int percent = getHabilidadeValor(";TYTS;");
+        return percent == 1 ? 100 : percent;
     }
 
     public boolean isGiant() {

@@ -365,7 +365,7 @@ public class CityCombatResolver {
      *   <li>every platoon holding {@code ;TTS;} contributes {@code qtd * habilidadeValor(";TTS;")},
      *       the flat per-unit damage a siege engine does to a wall;</li>
      *   <li>every platoon whose troop type is in the siege CATEGORY contributes its ordinary
-     *       platoon attack, through the shared {@code getPlatoonAttack}.</li>
+     *       platoon attack scaled by the category's configured percentage.</li>
      * </ul>
      *
      * The two are not the same test and a platoon can answer both, which is deliberate in the
@@ -381,9 +381,7 @@ public class CityCombatResolver {
                 ret += (float) platoon.getQtd()
                         * platoon.getTipoTropa().getHabilidadeValor(SIEGE_ENGINE);
             }
-            if (platoon.getTipoTropa().isSiegeCategory()) {
-                ret += battleSimFacade.getPlatoonAttack(platoon, army, army.getLocal());
-            }
+            ret += battleSimFacade.getVariableSiegeAttack(platoon, army, army.getLocal(), army.getTerreno());
         }
         return Math.round(ret);
     }
