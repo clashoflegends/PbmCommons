@@ -143,6 +143,7 @@ public class TitleFactory implements Serializable {
         }
         if (!acaoFacade.getHabilidades(ordem).isEmpty()) {
             for (Habilidade habilidade : acaoFacade.getHabilidades(ordem)) {
+                if (";ORDR;".equals(habilidade.getCodigo())) continue; // Presented as a prerequisite below.
                 if (habilidade.isPackage()) {
                     for (Habilidade power : habilidade.getHabilidades().values()) {
                         ret += String.format("%s: %s\n", labels.getString("ORDEM.FEATURE"), power.getNome());
@@ -308,12 +309,12 @@ public class TitleFactory implements Serializable {
 
     private static String getAjudaRequisito(Ordem ordem) {
         final String separator = "\n\t-";
-        String ret = "";
+        String ret = ordem.hasHabilidade(";ORDR;") ? separator + labels.getString("DB.POWER.ORDR") : "";
         final String requisitos = ordem.getRequisito().toLowerCase();
         //ajuda por tipo de chave
         if (requisitos.contains("none")) {
             //none nao devia estar com mais nenhum parametro.
-            return labels.getString("NENHUM");
+            return ret.isEmpty() ? labels.getString("NENHUM") : ret;
         }
         if (requisitos.contains("capital")) {
             ret += separator + labels.getString("REQUISITO.AJUDA.CAPITAL");
