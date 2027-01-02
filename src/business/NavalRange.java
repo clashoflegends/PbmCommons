@@ -11,30 +11,36 @@ import java.util.Set;
 import java.util.HashSet;
 import model.Local;
 
-/** Stateful naval reach for maps containing Landing access. Costs are actual paid costs. */
+/** Naval routes pay the actual cost of each step. Stopping is independent of cost. */
 public final class NavalRange {
-    private record State(Local hex, int previous, boolean terminal, boolean landingPath) { }
+    private record State(Local hex, NavalAccess.Passage arrival) { }
     private record Node(State state, int cost, ArmyPath path, long sequence) { }
     private NavalRange() { }
 
     public static HashMap<Local, ArmyPath> calculate(SortedMap<String, Local> map,
-            MovimentoExercito settings, Set<Local> landingHexes) {
-        return search(map, settings, landingHexes,
-                Map.of(settings.getOrigem(), landingHexes.contains(settings.getOrigem())), false, new HashSet<>());
+            MovimentoExercito settings) {
+        return search(map, settings, Set.of(settings.getOrigem()));
     }
 
     public record Forecast(Map<Local, ArmyPath> firstTurn, Map<Local, ArmyPath> secondTurn) { }
 
-    /** Two bounded searches, with a fresh order at each valid first-turn endpoint. */
+    /** A fresh order may leave any affordable endpoint, including an ordinary shore. */
+    public static Forecast forecast(SortedMap<String, Local> map, MovimentoExercito settings) {
+        var first = calculate(map, settings);
+        Set<Local> starts = new HashSet<>(first.keySet());
+        starts.add(settings.getOrigem());
+        return new Forecast(first, search(map, settings, starts));
+    }
+
+    // Retain the previous entry points for clients compiled against the Landing-only search.
+    public static HashMap<Local, ArmyPath> calculate(SortedMap<String, Local> map,
+            MovimentoExercito settings, Set<Local> landingHexes) {
+        return calculate(map, settings);
+    }
+
     public static Forecast forecast(SortedMap<String, Local> map, MovimentoExercito settings,
             Set<Local> landingHexes) {
-        Set<Local> landingArrivals = new HashSet<>();
-        var first = search(map, settings, landingHexes,
-                Map.of(settings.getOrigem(), landingHexes.contains(settings.getOrigem())), true, landingArrivals);
-        Map<Local, Boolean> starts = new HashMap<>();
-        starts.put(settings.getOrigem(), landingHexes.contains(settings.getOrigem()));
-        first.forEach((hex, path) -> starts.put(hex, landingArrivals.contains(hex)));
-        return new Forecast(first, search(map, settings, landingHexes, starts, false, new HashSet<>()));
+        return forecast(map, settings);
     }
 
     public static boolean touchesLanding(ArmyPath path, Set<Local> landingHexes) {
@@ -43,22 +49,23 @@ public final class NavalRange {
     }
 
     private static HashMap<Local, ArmyPath> search(SortedMap<String, Local> map,
-            MovimentoExercito settings, Set<Local> landingHexes,
-            Map<Local, Boolean> starts, boolean includeUnaffected, Set<Local> landingArrivals) {
+            MovimentoExercito settings, Set<Local> starts) {
         HashMap<Local, ArmyPath> result = new HashMap<>();
         LocalFacade facade = new LocalFacade();
         PriorityQueue<Node> queue = new PriorityQueue<>(Comparator.comparingInt(Node::cost)
                 .thenComparingLong(Node::sequence));
         Map<State, Integer> best = new HashMap<>();
         long sequence = 0;
-        for (var seed : starts.entrySet()) {
-            State start = new State(seed.getKey(), 0, false, seed.getValue());
-            queue.add(new Node(start, 0, new ArmyPath(seed.getKey()), sequence++));
+        for (Local seed : starts) {
+            State start = new State(seed, null);
+            queue.add(new Node(start, 0, new ArmyPath(seed), sequence++));
             best.put(start, 0);
         }
         while (!queue.isEmpty()) {
             Node node = queue.remove();
-            if (best.get(node.state()) != node.cost() || node.state().terminal()) continue;
+            if (best.get(node.state()) != node.cost()) continue;
+            int previous = node.state().arrival() == null ? 0
+                    : ConverterFactory.getDirecao(node.path().getLastMove().getDirecao() + 3);
             for (int direction = 1; direction <= 6; direction++) {
                 Local next = map.get(facade.getIdentificacaoVizinho(node.state().hex(), direction));
                 if (next == null || next == node.path().getStart()) continue;
@@ -68,21 +75,20 @@ public final class NavalRange {
                     step = settings.clone();
                 } catch (CloneNotSupportedException e) { throw new IllegalStateException(e); }
                 step.setOrigem(node.state().hex()); step.setDestino(next);
-                step.setDirecao(direction); step.setDirecaoAnterior(node.state().previous());
+                step.setDirecao(direction); step.setDirecaoAnterior(previous);
+                step.setNavalArrival(node.state().arrival());
                 int cost = step.getCustoMovimento();
                 if (cost <= 0 || cost > 99 || cost > settings.getLimiteMovimento() - node.cost()) continue;
                 int total = node.cost() + cost;
-                State state = new State(next, ConverterFactory.getDirecao(direction + 3), step.isLandingStop(),
-                        node.state().landingPath() || landingHexes.contains(next));
+                State state = new State(next, step.getNavalPassage());
                 if (best.getOrDefault(state, Integer.MAX_VALUE) <= total) continue;
                 try { path = node.path().clone(); }
                 catch (CloneNotSupportedException e) { throw new IllegalStateException(e); }
                 best.put(state, total); path.setCost(total); path.addStep(step);
-                if (state.landingPath()) landingArrivals.add(next);
-                if ((includeUnaffected || state.landingPath())
-                        && (!result.containsKey(next) || result.get(next).getCost() > total)) {
+                if (!result.containsKey(next) || result.get(next).getCost() > total) {
                     result.put(next, path);
                 }
+                if (state.arrival().entry() == NavalAccess.Entry.LANDING_STOP) continue;
                 queue.add(new Node(state, total, path, sequence++));
             }
         }

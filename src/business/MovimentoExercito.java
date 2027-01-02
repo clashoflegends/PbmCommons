@@ -23,6 +23,7 @@ public final class MovimentoExercito implements Serializable, Cloneable {
     private Local origem;
     private Local destino;
     private int direcaoAnterior = 0; //direcao anterior
+    private transient NavalAccess.Passage navalArrival;
     private int direcao;
     private boolean comida;
     private boolean moveMountain = true;
@@ -248,9 +249,19 @@ public final class MovimentoExercito implements Serializable, Cloneable {
         }
     }
 
+    public void setNavalArrival(NavalAccess.Passage arrival) {
+        navalArrival = arrival;
+    }
+
+    public NavalAccess.Passage getNavalPassage() {
+        if (!isPorAgua() || getDirecao() == 0) return navalArrival;
+        return NavalAccess.passage(getOrigem(), getDestino(), getDirecao(),
+                getDirecaoAnterior(), isDocas() || localFacade.isDocas(getDestino()), navalArrival);
+    }
+
     public NavalAccess.Entry getNavalEntry() {
-        return NavalAccess.entry(getOrigem(), getDestino(), getDirecao(),
-                getDirecaoAnterior(), isDocas() || localFacade.isDocas(getDestino()));
+        NavalAccess.Passage passage = getNavalPassage();
+        return passage == null ? NavalAccess.Entry.BLOCKED : passage.entry();
     }
 
     public boolean isLandingStop() {

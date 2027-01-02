@@ -675,16 +675,11 @@ public class ExercitoFacade implements Serializable {
     }
 
     public HashMap<Local, ArmyPath> calculateArmyRangeHexes(SortedMap<String, Local> locais, MovimentoExercito movEx) {
-        // Preserve the established flood for unrelated routes, including its NPC consumers.
-        var landingHexes = movEx.isPorAgua() ? business.NavalRange.landingHexes(locais)
-                : java.util.Set.<Local>of();
-        MovimentoExercito landingSettings;
-        try { landingSettings = movEx.clone(); }
-        catch (CloneNotSupportedException e) { throw new IllegalStateException(e); }
+        if (movEx.isPorAgua()) return business.NavalRange.calculate(locais, movEx);
         //range com custo para o hex
         HashMap<Local, ArmyPath> rangeHexes = new HashMap(); //hex, path to get here
         Local startHex = movEx.getOrigem();
-        if (!movEx.isPorAgua() && localFacade.isAgua(startHex)) {
+        if (localFacade.isAgua(startHex)) {
             //exercito na agua nao pode mover como terra....
             return rangeHexes;
         }
@@ -708,10 +703,6 @@ public class ExercitoFacade implements Serializable {
                     //ignora hex inicial
                     continue;
                 }
-                if (landingHexes.contains(vizinho)) {
-                    // Stateful pass handles every arrival at an affected Landing, at actual cost.
-                    continue;
-                }
                 //pega custo de mover para vizinho
                 int cost = calculateMovementCostForArmy(movEx, atual, vizinho, direcao);
                 if (cost > 99) {
@@ -724,10 +715,6 @@ public class ExercitoFacade implements Serializable {
                 } catch (NullPointerException ex) {
                     //not found, new path
                     prevCost = 0;
-                }
-                if (movEx.isPorAgua() && !localFacade.isAgua(vizinho)) {
-                    //overwrite cost to end water movement. consuming all remaining points for the move, minimum of 1.
-                    cost = Math.max(1, movEx.getLimiteMovimento() - prevCost);
                 }
                 final int totalCost = cost + prevCost;
                 if (totalCost > 0 && totalCost <= movEx.getLimiteMovimento()) {
@@ -769,13 +756,6 @@ public class ExercitoFacade implements Serializable {
             }
 //            log.info("atual processado: " + atual.getCoordenadas());
         }
-        if (!landingHexes.isEmpty()) {
-            business.NavalRange.calculate(locais, landingSettings, landingHexes).forEach((hex, path) -> {
-                if (!rangeHexes.containsKey(hex) || path.getCost() < rangeHexes.get(hex).getCost()) {
-                    rangeHexes.put(hex, path);
-                }
-            });
-        }
         return rangeHexes;
     }
 
@@ -784,8 +764,6 @@ public class ExercitoFacade implements Serializable {
         movEx.setOrigem(atual);
         movEx.setDestino(destino);
         movEx.setDirecao(direcao);
-        //FIXME: tem que lembrar cada movimento para identificar se mudando de corpo dagua.
-        //movEx.setDirecaoAnterior(this.anterior);
         return movEx.getCustoMovimento();
     }
 

@@ -69,7 +69,7 @@ class NavalLandingTest {
         hill.setRio("3"); assertTrue(m.isLandingStop(), "unconnected river is not admission");
         m.setPorAgua(false); assertFalse(m.isLandingStop());
         hill.setRio(""); hill.setTerreno(terrain("L", false)); m.setPorAgua(true);
-        assertFalse(m.isLandingStop(), "native Shore behaviour is unchanged");
+        assertTrue(m.isLandingStop(), "Shore without river access ends the order too");
     }
 
     @Test void rangePaysTerrainCostAndDoesNotExpandPastLandingOrCheapFakeBudget() {
@@ -87,8 +87,103 @@ class NavalLandingTest {
         assertFalse(range.containsKey(beyond));
         m.setOrigem(hill);
         assertTrue(facade.calculateArmyRangeHexes(map, m).containsKey(beyond), "fresh departure");
-        hill.setRio("36"); m.setOrigem(sea);
+        hill.setRio("45"); m.setOrigem(sea);
         assertTrue(facade.calculateArmyRangeHexes(map, m).containsKey(beyond), "independent river continues");
+    }
+
+    @Test void shoreStopsOnEntryUnlessTheApproachMeetsARiver() {
+        Local west = hex("1803", terrain("C", true)), east = hex("2003", west.getTerreno());
+        Local shore = hex("1903", terrain("L", false));
+        shore.setRio("4");
+        assertEquals(NavalAccess.Entry.LANDING_STOP, NavalAccess.entry(west, shore, 3, 6, false));
+        assertEquals(NavalAccess.Entry.BLOCKED, NavalAccess.entry(shore, east, 3, 6, false));
+        assertEquals(NavalAccess.Entry.NAVIGABLE, NavalAccess.entry(shore, east, 3, 0, false));
+        assertEquals(NavalAccess.Entry.NAVIGABLE, NavalAccess.entry(east, shore, 6, 3, false));
+        assertEquals(NavalAccess.Entry.BLOCKED, NavalAccess.entry(shore, west, 6, 9, false));
+        Local port = hex("1903", terrain("P", false));
+        assertEquals(NavalAccess.Entry.LANDING_STOP, NavalAccess.entry(west, port, 3, 0, true));
+    }
+
+    @Test void throughSailingRequiresOneContinuousRiverAroundTheHex() {
+        Local sea = hex("2003", terrain("C", true));
+        Local shore = hex("1903", terrain("L", false));
+        for (String edges : List.of("4", "5", "36", "15", "14", "25", "26")) {
+            shore.setRio(edges);
+            assertEquals(NavalAccess.Entry.BLOCKED, NavalAccess.entry(shore, sea, 3, 6, false), edges);
+            assertEquals(NavalAccess.Entry.BLOCKED, NavalAccess.entry(shore, sea, 6, 3, false), edges);
+        }
+        for (String edges : List.of("45", "12")) {
+            shore.setRio(edges);
+            assertEquals(NavalAccess.Entry.NAVIGABLE, NavalAccess.entry(shore, sea, 3, 6, false), edges);
+            assertEquals(NavalAccess.Entry.NAVIGABLE, NavalAccess.entry(shore, sea, 6, 9, false), edges);
+        }
+    }
+
+    @Test void rangeUsesTheApproachEvenWithoutDirectionalLandings() {
+        Local west = hex("1803", terrain("C", true)), east = hex("2003", west.getTerreno());
+        Local shore = hex("1903", terrain("L", false));
+        java.util.SortedMap<String, Local> map = new java.util.TreeMap<>();
+        for (Local l : List.of(west, shore, east)) map.put(l.getCodigo(), l);
+        var facade = new business.facade.ExercitoFacade();
+        shore.setRio("4");
+        var range = facade.calculateArmyRangeHexes(map, movement(west, shore, 3));
+        assertTrue(range.get(shore).getLastMove().isLandingStop());
+        assertFalse(range.containsKey(east));
+        shore.setRio("45");
+        range = facade.calculateArmyRangeHexes(map, movement(west, shore, 3));
+        assertEquals(7, range.get(east).getCost());
+        assertEquals(6, range.get(east).getLastMove().getDirecaoAnterior());
+    }
+
+    @Test void freshDepartureCanJoinARiverAtTheSharedCorner() {
+        Local from = hex("1903", terrain("L", false)), next = hex("2003", terrain("P", false));
+        next.setRio("1");
+        assertEquals(NavalAccess.Entry.NAVIGABLE, NavalAccess.entry(from, next, 3, 0, false));
+        assertEquals(NavalAccess.Entry.BLOCKED, NavalAccess.entry(from, next, 3, 6, false));
+        next.setRio("2");
+        assertEquals(NavalAccess.Entry.BLOCKED, NavalAccess.entry(from, next, 3, 0, false));
+    }
+
+    @Test void consecutiveLandHexesMustShareTheSameRiverCornerInBothDirections() {
+        Local west = hex("1803", terrain("C", true)), east = hex("2103", west.getTerreno());
+        Local a = hex("1903", terrain("L", false)), b = hex("2003", a.getTerreno());
+        java.util.SortedMap<String, Local> map = new java.util.TreeMap<>();
+        for (Local h : List.of(west, a, b, east)) map.put(h.getCodigo(), h);
+        var facade = new business.facade.ExercitoFacade();
+        for (String left : List.of("12", "45")) {
+            for (String right : List.of("12", "45")) {
+                a.setRio(left); b.setRio(right);
+                boolean joined = left.equals(right);
+                assertEquals(joined, facade.calculateArmyRangeHexes(map, movement(west, a, 3)).containsKey(east));
+                assertEquals(joined, facade.calculateArmyRangeHexes(map, movement(east, b, 6)).containsKey(west));
+            }
+        }
+        a.setRio("123"); b.setRio("456");
+        assertTrue(facade.calculateArmyRangeHexes(map, movement(west, a, 3)).containsKey(east),
+                "a river along the shared edge connects both corners");
+        a.setRio("12"); b.setRio("145");
+        assertFalse(facade.calculateArmyRangeHexes(map, movement(west, a, 3)).containsKey(east),
+                "arrival on edge 1 cannot continue on disconnected edges 4 and 5");
+    }
+
+    @Test void shoreCostIsNeverClippedToRemainingPointsOrInflatedToTheBudget() {
+        Local nw = hex("1802", terrain("C", true)), west = hex("1803", nw.getTerreno());
+        Local shore = hex("1903", terrain("L", false));
+        shore.setRio("5");
+        java.util.SortedMap<String, Local> map = new java.util.TreeMap<>();
+        for (Local h : List.of(nw, west, shore)) map.put(h.getCodigo(), h);
+        var facade = new business.facade.ExercitoFacade();
+        for (Local start : List.of(nw, west)) {
+            var m = movement(start, shore, start == nw ? 4 : 3);
+            m.setLimiteMovimento(4);
+            assertFalse(facade.calculateArmyRangeHexes(map, m).containsKey(shore));
+            for (int budget : List.of(5, 14)) {
+                m.setLimiteMovimento(budget);
+                ArmyPath path = facade.calculateArmyRangeHexes(map, m).get(shore);
+                assertEquals(5, path.getCost());
+                assertEquals(start == nw, path.getLastMove().isLandingStop());
+            }
+        }
     }
 
     @Test void allSixSidesAreDirectionalAndFoodEvasionAndImpassableCostsAreUnchanged() {

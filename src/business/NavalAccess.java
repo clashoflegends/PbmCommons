@@ -1,12 +1,16 @@
 package business;
 
 import business.converter.ConverterFactory;
-import business.facade.LocalFacade;
 import model.Local;
 
 /** Naval admission only. Terrain costs and the ship roster are not changed here. */
 public final class NavalAccess {
-    private static final LocalFacade locals = new LocalFacade();
+    /** Edges of the current hex connected to this route, one bit per river side. */
+    public record Passage(Entry entry, int rivers) { }
+
+    private static final Passage BLOCKED = new Passage(Entry.BLOCKED, 0);
+    private static final Passage SEA = new Passage(Entry.NAVIGABLE, 0);
+    private static final Passage STOP = new Passage(Entry.LANDING_STOP, 0);
 
     public enum Entry {
         BLOCKED, NAVIGABLE, LANDING_STOP;
@@ -27,39 +31,76 @@ public final class NavalAccess {
 
     /** The destination's port boolean is supplied by adapters with a different city model. */
     public static Entry entry(Local from, Local to, int direction, int previous, boolean port) {
-        if (from == null || to == null || from.getTerreno() == null || to.getTerreno() == null) {
-            return Entry.BLOCKED;
-        }
-        int side = ConverterFactory.getDirecao(direction);
-        if (legacyEntry(from, to, side, previous, port)) return Entry.NAVIGABLE;
-        if (from.getTerreno().isAgua() && hasLanding(to)
-                && to.isLanding(ConverterFactory.getDirecao(side + 3))) {
-            return Entry.LANDING_STOP;
-        }
-        return Entry.BLOCKED;
+        return passage(from, to, direction, previous, port, null).entry();
     }
 
-    private static boolean legacyEntry(Local from, Local to, int side, int previous, boolean port) {
-        if (previous > 6) previous = ConverterFactory.getDirecao(previous);
-        if (previous == 0 && to.getTerreno().isAgua()) return true;
-        if (previous == 0 && locals.isRioLado(to, side + 3)) return true;
-        if (from.getTerreno().isAgua() && (to.getTerreno().isLitoral()
-                || to.getTerreno().isAncoravel() || port || to.getTerreno().isAgua()
-                || locals.isRioLado(to, side + 3))) return true;
-        if (locals.isRioLado(from, side) && to.getTerreno().isAgua()) return true;
-        if (!locals.isRioLado(from, side) || !locals.isRioLado(to, side + 3)) return false;
-        int min = Math.min(side, previous), max = Math.max(side, previous);
-        if (min == max) return true;
-        boolean connected = true;
-        for (int i = min + 1; connected && i < max; i++) {
-            connected = from.isRio(ConverterFactory.getDirecao(i));
-        }
-        if (!connected) {
-            connected = true;
-            for (int i = max + 1; connected && i < min + 6; i++) {
-                connected = from.isRio(ConverterFactory.getDirecao(i));
+    public static Passage passage(Local from, Local to, int direction, int previous,
+            boolean port, Passage arrival) {
+        if (from == null || to == null || from.getTerreno() == null || to.getTerreno() == null
+                || (arrival != null && arrival.entry() != Entry.NAVIGABLE)) return BLOCKED;
+        int side = ConverterFactory.getDirecao(direction);
+        int approach = ConverterFactory.getDirecao(side + 3);
+        boolean fromSea = from.getTerreno().isAgua();
+        boolean toSea = to.getTerreno().isAgua();
+        if (toSea && (fromSea || previous == 0)) return SEA;
+
+        int destination = toSea ? 0 : rivers(to);
+        int contact = touching(approach);
+        // A fresh order can enter a river at the anchorage's shared corner.
+        // Only through traffic must stay on the river used to arrive.
+        if (!fromSea && previous != 0) {
+            int source = arrival != null ? arrival.rivers() : rivers(from);
+            if (arrival == null) {
+                source = connected(source, touching(ConverterFactory.getDirecao(previous)));
+            }
+            if ((source & touching(side)) == 0) return BLOCKED;
+            if (toSea) return SEA;
+
+            // The same corner is clockwise on one hex and counterclockwise on its neighbour.
+            // A river running along the shared border connects both corners.
+            if ((source & edge(side)) == 0 && (destination & edge(approach)) == 0) {
+                contact = 0;
+                if ((source & edge(side - 1)) != 0) contact |= edge(approach + 1);
+                if ((source & edge(side + 1)) != 0) contact |= edge(approach - 1);
             }
         }
-        return connected;
+        int reachable = connected(destination, contact);
+        if (reachable != 0) return new Passage(Entry.NAVIGABLE, reachable);
+        if (fromSea && (to.getTerreno().isLitoral() || to.getTerreno().isAncoravel()
+                || port || to.isLanding(approach))) return STOP;
+        return BLOCKED;
+    }
+
+    private static int edge(int side) {
+        return 1 << (ConverterFactory.getDirecao(side) - 1);
+    }
+
+    private static int touching(int side) {
+        return edge(side - 1) | edge(side) | edge(side + 1);
+    }
+
+    private static int rivers(Local hex) {
+        String sides = hex.getRio();
+        int mask = 0;
+        if (sides != null) {
+            for (int i = 0; i < sides.length(); i++) {
+                int side = sides.charAt(i) - '0';
+                if (side >= 1 && side <= 6) mask |= edge(side);
+            }
+        }
+        return mask;
+    }
+
+    /** Follow only adjoining river edges. Do not switch banks on a later step or hold. */
+    private static int connected(int rivers, int contact) {
+        int reached = rivers & contact;
+        int before;
+        do {
+            before = reached;
+            for (int side = 1; side <= 6; side++) {
+                if ((reached & edge(side)) != 0) reached |= rivers & touching(side);
+            }
+        } while (before != reached);
+        return reached;
     }
 }
